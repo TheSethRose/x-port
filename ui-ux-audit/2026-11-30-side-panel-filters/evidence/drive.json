@@ -1,0 +1,110 @@
+{
+ "j1_today_top": [
+  "@kiranmayeet",
+  "@_sn_n",
+  "@ScottPresler"
+ ],
+ "j1_posts_top": [
+  "@sundarpichai",
+  "@SpaceX",
+  "@SpaceX"
+ ],
+ "j1_query": {
+  "type": "query",
+  "name": "posts",
+  "by": "speed",
+  "dir": "desc",
+  "since": "24h",
+  "q": "",
+  "kind": "all",
+  "format": "all",
+  "surface": "all",
+  "limit": 25
+ },
+ "j1_open_href": "https://x.com/sundarpichai/status/2127253022636130380",
+ "j2_query": {
+  "type": "query",
+  "name": "posts",
+  "by": "views",
+  "dir": "desc",
+  "since": "all",
+  "q": "@sethrose",
+  "kind": "all",
+  "format": "all",
+  "surface": "all",
+  "limit": 25
+ },
+ "j2_total": "95",
+ "j2_first_lead": "29.6K\nviews",
+ "j3_first_trend": "Raiders",
+ "j3_first_sub": "Sports · Seen 2 times · last 6:32 AM",
+ "j3_tab": "posts",
+ "j3_total": "0",
+ "j3_empty": "No saved posts match",
+ "j3_recovery_controls": 0,
+ "j4_chip": "grok bot\n14",
+ "j4_total": "20",
+ "j4_query": {
+  "type": "query",
+  "name": "posts",
+  "by": "speed",
+  "dir": "desc",
+  "since": "all",
+  "q": "grok bot",
+  "kind": "all",
+  "format": "all",
+  "surface": "all",
+  "limit": 25
+ },
+ "j5_health_rows": 6,
+ "j5_status": "Idle",
+ "kbd_order": [
+  "#tabs-tab-posts | Posts | outline solid 2px",
+  "#q | Search saved posts | outline none 0px",
+  "#f-kind-trigger | Post type | outline solid 2px",
+  "#f-format-trigger | Format | outline solid 2px",
+  "#f-surface-trigger | Page it was seen on | outline solid 2px",
+  "#sort-trigger | Sort posts by | outline solid 2px",
+  "#dir | Highest first | outline solid 2px",
+  "ui-segmented-control-item | 24h | outline solid 2px",
+  "summary | 1 @sundarpichai 11h 5.2K | outline solid 2px",
+  "button.who | @sundarpichai | outline solid 2px",
+  "summary | 2 @SpaceX 10h 3.4K /hour | outline solid 2px",
+  "button.who | @SpaceX | outline solid 2px",
+  "summary | 3 @SpaceX 10h 3.2K /hour | outline solid 2px",
+  "button.who | @SpaceX | outline solid 2px",
+  "summary | 4 @elonmusk 10h 2.3K /ho | outline solid 2px",
+  "button.who | @elonmusk | outline solid 2px"
+ ],
+ "kbd_select_query_kind": "reply",
+ "err_banner": "Host not installed. Run install.sh.",
+ "err_list": "",
+ "zero_empty": "No saved posts match",
+ "zero_clear_buttons": {
+  "searchClearVisible": "visible",
+  "filterClearHidden": false
+ },
+ "label_heights_363": [
+  "Posts:17",
+  "Median likes:17",
+  "Median views:33",
+  "Like rate:17"
+ ],
+ "sort_label_320": {
+  "text": "Bookmarks",
+  "clipped": true,
+  "w": 50,
+  "sw": 71
+ },
+ "help_rising": {
+  "risingRows": 30,
+  "risingMeta": null,
+  "explains": [
+   "Best rank"
+  ]
+ },
+ "help_fastest": {
+  "title": "Fastest right now",
+  "anyExplanation": true
+ }
+}

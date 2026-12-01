@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-Port Daily</title>
+<style>
+  :root { --serif: Georgia, "Times New Roman", serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--foreground, #111); font-family: var(--font-sans, system-ui, sans-serif); font-size: 14px; line-height: 1.5; }
+  a { color: inherit; }
+  .paper { max-width: 728px; margin: 0 auto; }
+
+  .masthead { text-align: center; border-top: 3px double var(--border, #999); border-bottom: 1px solid var(--border, #999); padding: 14px 0 10px; }
+  .masthead h1 { font-family: var(--serif); font-size: 40px; line-height: 1; margin: 0; letter-spacing: -0.5px; font-weight: 700; }
+  .dateline { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 12px; color: var(--muted-foreground, #666); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  .kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--primary, #2563eb); margin: 0 0 6px; }
+  .lead { padding: 22px 0 20px; border-bottom: 1px solid var(--border, #999); }
+  .lead h2 { font-family: var(--serif); font-size: 30px; line-height: 1.15; margin: 0 0 10px; font-weight: 700; }
+  .lead p { font-size: 16px; margin: 0 0 12px; max-width: 62ch; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  .story { padding: 18px 0; border-bottom: 1px solid var(--border, #999); }
+  .story:nth-child(odd) { padding-right: 20px; border-right: 1px solid var(--border, #999); }
+  .story:nth-child(even) { padding-left: 20px; }
+  .story:last-child:nth-child(odd) { grid-column: 1 / -1; padding-right: 0; border-right: 0; }
+  .story h3 { font-family: var(--serif); font-size: 19px; line-height: 1.2; margin: 0 0 8px; font-weight: 700; }
+  .story p { margin: 0 0 10px; }
+
+  .sources { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sources a { font-size: 12px; text-decoration: none; padding: 2px 8px; border: 1px solid var(--border, #999); border-radius: 999px; color: var(--muted-foreground, #666); }
+  .sources a:hover { color: var(--foreground, #111); border-color: var(--foreground, #111); }
+  .flag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 8px; vertical-align: 2px; letter-spacing: 0; text-transform: none;
+          background: var(--warning-surface, #fef3c7); color: var(--warning, #92400e); }
+  .num { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .also { padding: 14px 0; border-bottom: 3px double var(--border, #999); font-size: 13px; color: var(--muted-foreground, #666); }
+  .also b { color: var(--foreground, #111); margin-right: 8px; text-transform: uppercase; font-size: 11px; letter-spacing: 0.1em; }
+
+  .desk { margin-top: 22px; background: var(--card, #f6f6f6); border-radius: var(--radius, 10px); padding: 16px; }
+  .desk h2 { font-family: var(--serif); font-size: 22px; margin: 0 0 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+  .stat { border: 1px solid var(--border, #999); border-radius: var(--radius, 10px); padding: 8px 10px; }
+  .stat .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .stat .k { font-size: 11px; color: var(--muted-foreground, #666); text-transform: uppercase; letter-spacing: 0.06em; }
+  .finding { margin: 0 0 14px; }
+  .topics { list-style: none; margin: 0; padding: 0; counter-reset: t; }
+  .topics li { counter-increment: t; display: grid; grid-template-columns: 28px 1fr; gap: 0 8px; padding: 12px 0; border-top: 1px solid var(--border, #999); }
+  .topics li::before { content: counter(t); font-family: var(--serif); font-size: 22px; font-weight: 700; line-height: 1.1; color: var(--muted-foreground, #666); }
+  .topics h3 { font-size: 15px; margin: 0 0 4px; }
+  .topics p { margin: 0 0 8px; color: var(--muted-foreground, #666); }
+  .pick { background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); }
+
+  @media (max-width: 520px) {
+    .masthead h1 { font-size: 30px; }
+    .lead h2 { font-size: 24px; }
+    .grid { grid-template-columns: 1fr; }
+    .story:nth-child(odd) { padding-right: 0; border-right: 0; }
+    .story:nth-child(even) { padding-left: 0; }
+    .stats { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<!--
+  Template for the overview (front page) and the brief ("What to post").
+  Copy this file, replace every {{placeholder}}, repeat the marked blocks, and show the copy.
+  Delete the block a job does not use: an overview alone has no "desk" section,
+  a brief alone has only the masthead and the "desk" section.
+  Sources link to https://x.com/<author>/status/<id>. Never print a bare post ID.
+-->
+<div class="paper">
+
+  <header class="masthead">
+    <h1>X-Port Daily</h1>
+    <div class="dateline"><span>{{weekday, month day, year}}</span><span>{{n}} posts captured</span><span>Last capture {{time}}</span></div>
+  </header>
+
+  <!-- OVERVIEW: lead story. One headline, at most two sentences. -->
+  <article class="lead">
+    <p class="kicker">Lead story · {{section}}</p>
+    <h2>{{headline}}</h2>
+    <p>{{one or two sentences}}</p>
+    <div class="sources">
+      <!-- repeat per source, 2 to 3 -->
+      <a href="https://x.com/{{author}}/status/{{id}}" target="_blank" rel="noopener">@{{author}} · {{likes}} likes ↗</a>
+    </div>
+  </article>
+
+  <!-- OVERVIEW: the other stories, 4 to 7. -->
+  <div class="grid">
+    <!-- repeat per story -->
+    <article class="story">
+      <!-- add <span class="flag">Unconfirmed</span> or <span class="flag">Text cut off</span> inside the kicker when it applies -->
+      <p class="kicker">{{section}}</p>
+      <h3>{{headline}}</h3>
+      <p>{{one or two sentences, at most two numbers, each in <span class="num">}}</p>
+      <div class="sources">
+        <a href="https://x.com/{{author}}/status/{{id}}" target="_blank" rel="noopener">@{{author}} ↗</a>
+      </div>
+    </article>
+  </div>
+
+  <div class="also"><b>Also trending</b>{{trend}} · {{trend}} · {{trend}}</div>
+
+  <!-- BRIEF: what the user's account should post. -->
+  <section class="desk">
+    <h2>What to post</h2>
+    <div class="stats">
+      <div class="stat"><div class="v">{{followers}}</div><div class="k">Followers</div></div>
+      <div class="stat"><div class="v">{{originals}}</div><div class="k">Originals</div></div>
+      <div class="stat"><div class="v">{{median}}</div><div class="k">Median likes</div></div>
+      <div class="stat"><div class="v">{{best}}</div><div class="k">Best</div></div>
+    </div>
+    <p class="finding">{{one counted finding about their above-median posts, or what the history cannot show}}</p>
+    <ol class="topics">
+      <!-- repeat per topic, about 5. The first gets <span class="flag pick">Closest to your posts</span> -->
+      <li><div>
+        <h3>{{topic}}</h3>
+        <p>{{one line: why this topic, for this account, today}}</p>
+        <div class="sources">
+          <a href="https://x.com/{{author}}/status/{{id}}" target="_blank" rel="noopener">@{{author}} ↗</a>
+        </div>
+      </div></li>
+    </ol>
+  </section>
+
+</div>
+</body>
+</html>

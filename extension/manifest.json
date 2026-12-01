@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "X-Port",
+  "version": "1.0.0",
+  "description": "Saves the x.com posts and trends you see into a local SQLite database.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoLFQwuZQlpJEP5/KtXoj0tT/kmmDm8Rh7+mnVSJwwrIbVGj69DxD1FzGStqguRNCLJzIyLv0tfPZ8EwboFzZBYZdIJUjMnxxqYrmfztqKsnSMOTbPOXV8FD8fhy5S86TtfO1oQHvbrXnanaL1VXHV9C4TR2pzCQPsVrjgXpUt59cO3EXcVXIylxbB8J1vAb/+VJjDZjTlt83RzHmSHJYWGohX0FlmzruU73Y7aeCD6T5CE6KT7pTwdKlWGKNbsZEs4Jj3r/RGOWtoqD7OLcPBsRMuOa6l4BGKGIZ8EnjAp6mafv69YAHM+JMq3dNQEpQ/8/VDJClCsbW37kMGPMA0wIDAQAB",
+  "permissions": ["nativeMessaging", "sidePanel", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*"],
+      "js": ["parse.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "X-Port"
+  }
+}

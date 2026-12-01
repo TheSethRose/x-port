@@ -1,0 +1,123 @@
+{
+ "j1_today_top": [
+  "@sundarpichai",
+  "@SpaceX",
+  "@SpaceX"
+ ],
+ "today_titles": [
+  "SAVED BY HOUR",
+  "RISING IN YOUR FEED",
+  "FASTEST IN 24H",
+  "WHERE IT CAME FROM"
+ ],
+ "today_lead_unit": "likes/hr",
+ "today_rising_meta": "24h",
+ "j1_posts_top": [
+  "@sundarpichai",
+  "@SpaceX",
+  "@SpaceX"
+ ],
+ "j1_same": true,
+ "j1_query": {
+  "by": "speed",
+  "dir": "desc",
+  "since": "24h"
+ },
+ "sort_trigger_after_see_all": "Speed",
+ "nested_controls": 0,
+ "row_expanded": "true",
+ "row_actions_visible": true,
+ "j1_open_href": "https://x.com/sundarpichai/status/2127253022636130380",
+ "row_closed_by_click": true,
+ "who_filter": {
+  "clicked": "@sundarpichai",
+  "q": "@sundarpichai"
+ },
+ "j2_total": "95",
+ "j2_first_lead": "29.6K\nviews",
+ "live_status": "95 posts",
+ "live_role": "status",
+ "zero_text": "No saved posts match\nAll time\nReset filters",
+ "zero_buttons": [
+  "All time",
+  "Reset filters"
+ ],
+ "zero_after_all_time": "all",
+ "zero_after_reset": {
+  "kind": "all",
+  "q": "zzzznotaword"
+ },
+ "zero_buttons_left": 0,
+ "clear_search_only": {
+  "searchClear": "visible",
+  "reset": false
+ },
+ "clear_with_filter": {
+  "searchClear": "visible",
+  "reset": true
+ },
+ "after_reset": {
+  "q": "grok",
+  "kind": "all",
+  "inputValue": "grok"
+ },
+ "j4_chip": "grok bot\n14",
+ "j4_total": "20",
+ "j5_health_rows": 6,
+ "trends_titles": [
+  "RISING IN YOUR FEED30",
+  "TRENDS SEEN\n59"
+ ],
+ "trend_rows": {
+  "buttons": 2,
+  "links": 6,
+  "badLinks": 0
+ },
+ "trend_button_counts": [
+  "Gmail row=2 posts posts=2",
+  "Democrats row=1 post posts=1",
+  "today only row=2 posts posts=2",
+  "Hermes row=3 posts posts=3",
+  "Spain row=1 post posts=1",
+  "AR-15 row=3 posts posts=3"
+ ],
+ "j3_first_trend": "Raiders",
+ "j3_row_visible": true,
+ "j3_tab": "posts",
+ "j3_total": "2",
+ "j3_recovery": [],
+ "kbd_order": [
+  "#tabs-tab-posts | Posts | solid 2px",
+  "#q | Search saved posts | none 0px",
+  "#f-kind-trigger | Post type | solid 2px",
+  "#f-format-trigger | Format | solid 2px",
+  "#f-surface-trigger | Page it was seen on | solid 2px",
+  "#sort-trigger | Sort posts by | solid 2px",
+  "#dir | Highest first | solid 2px",
+  "ui-segmented-control-item | 24h | solid 2px",
+  "button.who | @sundarpichai | solid 2px",
+  "button.post-body | Thank you for raisin | solid 2px",
+  "button.who | @SpaceX | solid 2px",
+  "button.post-body | Liftoff! 2.5K 291 10 | solid 2px",
+  "button.who | @SpaceX | solid 2px",
+  "button.post-body | Falcon 9’s first sta | solid 2px"
+ ],
+ "label_heights_363": [
+  "Posts:17",
+  "Med. likes:17",
+  "Med. views:17",
+  "Like rate:17"
+ ],
+ "label_heights_320": [
+  "Posts:17",
+  "Med. likes:17",
+  "Med. views:17",
+  "Like rate:17"
+ ],
+ "sort_clipped_320": [],
+ "err_banner_dark": "Host not installed. Run install.sh.",
+ "err_banner_light": "Host not installed. Run install.sh.",
+ "console_errors": [
+  "/v1?tab=today&by=likes&since=all: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

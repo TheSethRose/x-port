@@ -1,0 +1,1 @@
+import{r as e,t}from"./chunks/D8PxQ1li.js";t();export{e as createMenubarController};

@@ -1,0 +1,205 @@
+{
+ "target": "X-Port side panel (extension/panel.html) in Chrome Beta, 360px wide",
+ "mode": "design",
+ "access": "live",
+ "date": "2026-11-29",
+ "profile": "business",
+ "scope": "The side panel at 360px: Today, Posts, Trends, Capture; expanded row, search, light theme. Not covered: widths other than 360px, keyboard-only and screen-reader passes, error banner, empty database.",
+ "tools": "Local preview serving the real panel files against the real native host, captured with headless Chrome; live checks and captures in Chrome Beta over remote debugging; bun test.",
+ "design": {
+  "register": "product",
+  "level": "designed",
+  "target_level": "designed",
+  "direction": "A compact analytics panel that matches X: Today leads with four numbers and an hourly chart, Posts leads with the ranking controls, and every list row carries one bold lead metric.",
+  "top3": [
+   "DX-001",
+   "DX-002",
+   "DX-003"
+  ],
+  "lenses": {
+   "hierarchy": {
+    "rating": "strong",
+    "note": "Today: 18px metric values, uppercase 12px section titles, one bold lead metric per post row."
+   },
+   "typography": {
+    "rating": "adequate",
+    "note": "All tabs: 14px system font, tabular numbers; no display face."
+   },
+   "spacing": {
+    "rating": "strong",
+    "note": "All tabs: 12px page gutter, 8px title-to-card, 20px between sections."
+   },
+   "color": {
+    "rating": "strong",
+    "note": "Follows X's bg, text and accent; on-accent text flips for light accents (live Posts tab)."
+   },
+   "containers": {
+    "rating": "strong",
+    "note": "Cards with 14px radius and one border weight; lists share dividers."
+   },
+   "actions": {
+    "rating": "strong",
+    "note": "Posts: sort and window controls, search, Open on X as the one filled button."
+   },
+   "navigation": {
+    "rating": "strong",
+    "note": "Four icon tabs with an accent underline; chips and trend rows jump to a search."
+   },
+   "layout": {
+    "rating": "adequate",
+    "note": "Single column at 360px; wider panels cap at 560px and were not captured."
+   },
+   "data": {
+    "rating": "strong",
+    "note": "Today: 24-bar hourly chart with peak label, source bars with counts; Capture: results table."
+   },
+   "icons": {
+    "rating": "strong",
+    "note": "One 16px stroke icon set for tabs, stats and actions."
+   },
+   "polish": {
+    "rating": "adequate",
+    "note": "Tab bar no longer flashes grey before components load; latest-saved text truncates early on Capture."
+   },
+   "responsive": {
+    "rating": "not_tested",
+    "note": "Only 360px was captured; test 320px and 500px."
+   },
+   "states": {
+    "rating": "adequate",
+    "note": "Empty lists, disabled sort during search, expanded row and busy refresh exist; error banner and empty database not captured."
+   },
+   "consistency": {
+    "rating": "strong",
+    "note": "Same row, badge and section pattern on every tab."
+   },
+   "overall": {
+    "rating": "strong",
+    "note": "Reads as part of X rather than a debug view."
+   }
+  }
+ },
+ "improvements": [
+  {
+   "id": "DX-001",
+   "kind": "signature",
+   "lens": "navigation",
+   "impact": "high",
+   "effort": "M",
+   "title": "Split one long list into four tabs",
+   "where": "Whole panel",
+   "evidence": "before/panel-360.png",
+   "before": "One scrolling screen: counts, page status, top posts, trends and latest captures stacked as plain text",
+   "after": "Four 44px icon tabs (Today, Posts, Trends, Capture) with a 48x3px accent underline; state saved between opens",
+   "why": "Each job gets its own screen, so the first screen is a summary instead of a log.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/today-360.png",
+   "verification": "Captured all four tabs in preview and live; tab switching exercised live with no errors."
+  },
+  {
+   "id": "DX-002",
+   "kind": "signature",
+   "lens": "data",
+   "impact": "high",
+   "effort": "M",
+   "title": "Show analytics, not raw rows",
+   "where": "Today tab",
+   "evidence": "before/panel-360.png",
+   "before": "Two counts and text lists",
+   "after": "Four-metric strip, 24-bar hourly chart with peak label, rising-term chips with counts, source bars with counts",
+   "why": "The panel now answers what was saved, when and from where at a glance.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/today-360.png",
+   "verification": "Live Today tab shows 24 bars, 8 chips and 8 source rows from real data."
+  },
+  {
+   "id": "DX-003",
+   "kind": "signature",
+   "lens": "actions",
+   "impact": "high",
+   "effort": "M",
+   "title": "Add sort, window and search controls with expandable rows",
+   "where": "Posts tab",
+   "evidence": "before/panel-360.png",
+   "before": "A fixed top-posts list with no controls and no way to open a post",
+   "after": "Search field; 4-way sort (speed, likes, rate, lift); 24h/7d/30d window; rows open to Open on X and Copy text",
+   "why": "Finding a topic is now a control change, not a CLI command.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/posts-open-360.png",
+   "verification": "Live: sort to likes changed the lead metric, 7d applied, search for a term returned 4 matches, row opened with a correct post link."
+  },
+  {
+   "id": "DX-004",
+   "kind": "refine",
+   "lens": "containers",
+   "impact": "medium",
+   "effort": "S",
+   "title": "Group content in cards with section titles",
+   "where": "All tabs",
+   "evidence": "before/panel-360.png",
+   "before": "Unboxed text with bold headings at body size",
+   "after": "Cards with 14px radius and 1px border; 12px uppercase muted section titles; 8px title-to-card, 20px between sections",
+   "why": "Groups are visible without reading.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/capture-360.png",
+   "verification": "Captured on all four tabs."
+  },
+  {
+   "id": "DX-005",
+   "kind": "refine",
+   "lens": "color",
+   "impact": "medium",
+   "effort": "S",
+   "title": "Pick on-accent text from the accent's brightness",
+   "where": "Selected segments, Open on X",
+   "evidence": "before/panel-360.png",
+   "before": "White text on the accent; unreadable when X's accent is white (seen live)",
+   "after": "Text on accent is #0f1419 when accent luma is above 170, else #fff",
+   "why": "Selected controls stay readable under any X colour setting.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/live-posts.png",
+   "verification": "Live capture with X's white accent shows dark text on the selected segments."
+  },
+  {
+   "id": "DX-006",
+   "kind": "refine",
+   "lens": "polish",
+   "impact": "low",
+   "effort": "S",
+   "title": "Style tabs before components load",
+   "where": "Tab bar",
+   "evidence": "before/panel-360.png",
+   "before": "Tab buttons showed the browser's grey button face until the components upgraded",
+   "after": "Tab and segmented-control rules match the element tags, so they apply from first paint; computed tab background is transparent",
+   "why": "No grey flash when the panel opens.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/trends-360.png",
+   "verification": "Computed style read live: tab button background rgba(0,0,0,0)."
+  },
+  {
+   "id": "DX-007",
+   "kind": "refine",
+   "lens": "layout",
+   "impact": "low",
+   "effort": "S",
+   "title": "Cap the trends list at 8 with a Show all toggle",
+   "where": "Trends tab",
+   "evidence": "before/panel-360.png",
+   "before": "30 trend rows pushed rising terms 1,800px down",
+   "after": "8 rows, then a 'Show all 30' / 'Show fewer' toggle; rank badges fixed at 38px wide",
+   "why": "Both sections start on the first screen.",
+   "status": "verified",
+   "before_image": "before/panel-360.png",
+   "after_image": "after-1/trends-360.png",
+   "verification": "Live: 8 rows by default, 30 after the toggle."
+  }
+ ],
+ "checks": {},
+ "findings": []
+}

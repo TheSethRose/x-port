@@ -1,0 +1,911 @@
+{
+  "violations": [
+    {
+      "id": "color-contrast",
+      "impact": "serious",
+      "tags": [
+        "cat.color",
+        "wcag2aa",
+        "wcag143",
+        "TTv5",
+        "TT13.c",
+        "EN-301-549",
+        "EN-9.1.4.3",
+        "ACT",
+        "RGAAv4",
+        "RGAA-3.2.1"
+      ],
+      "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI",
+      "nodes": [
+        {
+          "any": [
+            {
+              "id": "color-contrast",
+              "data": {
+                "fgColor": "#ffffff",
+                "bgColor": "#1d9bf0",
+                "contrastRatio": 3,
+                "fontSize": "9.0pt (12px)",
+                "fontWeight": "normal",
+                "messageKey": null,
+                "expectedContrastRatio": "4.5:1"
+              },
+              "relatedNodes": [
+                {
+                  "html": "<ui-segmented-control-indicator data-slot=\"segmented-control-in...\" role=\"presentation\" data-orientation=\"horizontal\" data-activation-dire...=\"none\" data-visible=\"\" style=\"--segmented-control-...\">",
+                  "target": [
+                    "ui-segmented-control-indicator[data-visible=\"\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has insufficient color contrast of 3 (foreground color: #ffffff, background color: #1d9bf0, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<ui-segmented-control-item value=\"all\" data-slot=\"segmented-control-item\" role=\"radio\" type=\"button\" aria-checked=\"true\" tabindex=\"0\" data-checked=\"\">All</ui-segmented-control-item>",
+          "target": [
+            "ui-segmented-control-item[data-checked=\"\"][value=\"all\"]"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 3 (foreground color: #ffffff, background color: #1d9bf0, font size: 9.0pt (12px), font weight: normal). Expected contrast ratio of 4.5:1"
+        }
+      ]
+    },
+    {
+      "id": "landmark-one-main",
+      "impact": "moderate",
+      "tags": [
+        "cat.semantics",
+        "best-practice"
+      ],
+      "description": "Ensure the document has a main landmark",
+      "help": "Document should have one main landmark",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/landmark-one-main?application=axeAPI",
+      "nodes": [
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "page-has-main",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "moderate",
+              "message": "Document does not have a main landmark"
+            }
+          ],
+          "none": [],
+          "impact": "moderate",
+          "html": "<html lang=\"en\" style=\"--xp-bg: rgb(0, 0, 0); --xp-fg: rgb(231, 233, 234); --xp-accent: rgb(29, 155, 240); --xp-on-accent: #fff; color-scheme: dark;\">",
+          "target": [
+            "html"
+          ],
+          "failureSummary": "Fix all of the following:\n  Document does not have a main landmark"
+        }
+      ]
+    },
+    {
+      "id": "nested-interactive",
+      "impact": "serious",
+      "tags": [
+        "cat.keyboard",
+        "wcag2a",
+        "wcag412",
+        "TTv5",
+        "TT6.a",
+        "EN-301-549",
+        "EN-9.4.1.2",
+        "RGAAv4",
+        "RGAA-7.1.1"
+      ],
+      "description": "Ensure interactive controls are not nested as they are not always announced by screen readers or can cause focus problems for assistive technologies",
+      "help": "Interactive controls must not be nested",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/nested-interactive?application=axeAPI",
+      "nodes": [
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(1) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(1) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(2) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(2) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(3) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(3) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(4) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(4) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(5) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(5) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(6) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(6) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(7) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(7) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(8) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(8) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(9) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(9) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(10) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(10) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(11) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(11) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(12) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(12) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(13) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(13) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(14) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(14) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(15) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(15) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(16) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(16) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(17) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(17) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(18) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(18) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(19) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(19) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(20) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(20) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(21) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(21) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(22) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(22) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(23) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(23) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(24) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(24) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        },
+        {
+          "any": [
+            {
+              "id": "no-focusable-content",
+              "data": null,
+              "relatedNodes": [
+                {
+                  "html": "<button class=\"who\" type=\"button\" title=\"Show only @sethrose\">@sethrose</button>",
+                  "target": [
+                    "details:nth-child(25) > summary > .post-main > .post-head > .who[title=\"Show only @sethrose\"]"
+                  ]
+                }
+              ],
+              "impact": "serious",
+              "message": "Element has focusable descendants. Move them outside of the element, or remove them."
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<summary>",
+          "target": [
+            "details:nth-child(25) > summary"
+          ],
+          "failureSummary": "Fix any of the following:\n  Element has focusable descendants. Move them outside of the element, or remove them."
+        }
+      ]
+    },
+    {
+      "id": "page-has-heading-one",
+      "impact": "moderate",
+      "tags": [
+        "cat.semantics",
+        "best-practice"
+      ],
+      "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+      "help": "Page should contain a level-one heading",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one?application=axeAPI",
+      "nodes": [
+        {
+          "any": [],
+          "all": [
+            {
+              "id": "page-has-heading-one",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "moderate",
+              "message": "Page must have a level-one heading"
+            }
+          ],
+          "none": [],
+          "impact": "moderate",
+          "html": "<html lang=\"en\" style=\"--xp-bg: rgb(0, 0, 0); --xp-fg: rgb(231, 233, 234); --xp-accent: rgb(29, 155, 240); --xp-on-accent: #fff; color-scheme: dark;\">",
+          "target": [
+            "html"
+          ],
+          "failureSummary": "Fix all of the following:\n  Page must have a level-one heading"
+        }
+      ]
+    },
+    {
+      "id": "region",
+      "impact": "moderate",
+      "tags": [
+        "cat.keyboard",
+        "best-practice",
+        "RGAAv4",
+        "RGAA-9.2.1"
+      ],
+      "description": "Ensure all page content is contained by landmarks",
+      "help": "All page content should be contained by landmarks",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/region?application=axeAPI",
+      "nodes": [
+        {
+          "any": [
+            {
+              "id": "region",
+              "data": {
+                "isIframe": false
+              },
+              "relatedNodes": [],
+              "impact": "moderate",
+              "message": "Some page content is not contained by landmarks"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "moderate",
+          "html": "<ui-tabs-list aria-label=\"X-Port views\" data-slot=\"tabs-list\" role=\"tablist\" data-orientation=\"horizontal\" data-activation-direction=\"none\" data-has-icons=\"\">",
+          "target": [
+            "ui-tabs-list"
+          ],
+          "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+        },
+        {
+          "any": [
+            {
+              "id": "region",
+              "data": {
+                "isIframe": false
+              },
+              "relatedNodes": [],
+              "impact": "moderate",
+              "message": "Some page content is not contained by landmarks"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "moderate",
+          "html": "<ui-tabs-panel value=\"posts\" keep-mounted=\"\" data-slot=\"tabs-panel\" role=\"tabpanel\" id=\"tabs-panel-posts\" aria-labelledby=\"tabs-tab-posts\" data-selected=\"\" data-orientation=\"horizontal\" data-activation-direction=\"none\">",
+          "target": [
+            "#tabs-panel-posts"
+          ],
+          "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+        }
+      ]
+    }
+  ],
+  "incomplete": [
+    {
+      "id": "bypass",
+      "impact": "serious",
+      "tags": [
+        "cat.keyboard",
+        "wcag2a",
+        "wcag241",
+        "section508",
+        "section508.22.o",
+        "TTv5",
+        "TT9.a",
+        "EN-301-549",
+        "EN-9.2.4.1",
+        "RGAAv4",
+        "RGAA-12.7.1"
+      ],
+      "description": "Ensure each page has at least one mechanism for a user to bypass navigation and jump straight to the content",
+      "help": "Page must have means to bypass repeated blocks",
+      "helpUrl": "https://dequeuniversity.com/rules/axe/4.14/bypass?application=axeAPI",
+      "nodes": [
+        {
+          "any": [
+            {
+              "id": "internal-link-present",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "No valid skip link found"
+            },
+            {
+              "id": "header-present",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Page does not have a heading"
+            },
+            {
+              "id": "landmark",
+              "data": null,
+              "relatedNodes": [],
+              "impact": "serious",
+              "message": "Page does not have a landmark region"
+            }
+          ],
+          "all": [],
+          "none": [],
+          "impact": "serious",
+          "html": "<html lang=\"en\" style=\"--xp-bg: rgb(0, 0, 0); --xp-fg: rgb(231, 233, 234); --xp-accent: rgb(29, 155, 240); --xp-on-accent: #fff; color-scheme: dark;\">",
+          "target": [
+            "html"
+          ],
+          "failureSummary": "Fix any of the following:\n  No valid skip link found\n  Page does not have a heading\n  Page does not have a landmark region"
+        }
+      ]
+    }
+  ],
+  "testEngine": {
+    "name": "axe-core",
+    "version": "4.14.0"
+  }
+}

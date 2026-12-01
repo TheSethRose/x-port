@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>X-Port</title>
+    <link rel="stylesheet" href="vendor/web.css" />
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <div id="app">
+      <main>
+      <h1 class="sr-only">X-Port</h1>
+      <ui-tabs id="tabs" default-value="today">
+        <ui-tabs-list aria-label="X-Port views">
+          <ui-tabs-tab value="today">
+            <button type="button"><ui-tabs-tab-icon data-icon="chart"></ui-tabs-tab-icon>Today</button>
+          </ui-tabs-tab>
+          <ui-tabs-tab value="posts">
+            <button type="button"><ui-tabs-tab-icon data-icon="list"></ui-tabs-tab-icon>Posts</button>
+          </ui-tabs-tab>
+          <ui-tabs-tab value="trends">
+            <button type="button"><ui-tabs-tab-icon data-icon="trending"></ui-tabs-tab-icon>Trends</button>
+          </ui-tabs-tab>
+          <ui-tabs-tab value="capture">
+            <button type="button">
+              <ui-tabs-tab-icon data-icon="activity"></ui-tabs-tab-icon>Capture<span class="tab-badge" id="fail-badge" hidden></span>
+            </button>
+          </ui-tabs-tab>
+          <ui-tabs-indicator></ui-tabs-indicator>
+        </ui-tabs-list>
+
+        <p class="banner" id="err" role="alert" hidden></p>
+
+        <ui-tabs-panel value="today" keep-mounted>
+          <div class="card metrics" id="today-metrics">
+            <div class="metric"><span class="metric-value" id="m-posts">&mdash;</span><span class="metric-label">Posts today</span></div>
+            <div class="metric"><span class="metric-value" id="m-authors">&mdash;</span><span class="metric-label">Authors</span></div>
+            <div class="metric"><span class="metric-value" id="m-trends">&mdash;</span><span class="metric-label">Trends</span></div>
+            <div class="metric"><span class="metric-value" id="m-total">&mdash;</span><span class="metric-label">All saved</span></div>
+          </div>
+
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">Saved by hour</h2>
+              <span class="section-meta" id="hourly-meta"></span>
+            </div>
+            <div class="card card-body">
+              <div class="spark" id="hourly" role="img" aria-label="Posts saved in each hour today"></div>
+              <div class="spark-axis" aria-hidden="true"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>12a</span></div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">Rising in your feed</h2><span class="section-meta">24h</span></div>
+            <div class="chips" id="rising-chips"></div>
+          </section>
+
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">Fastest in 24h</h2>
+              <button type="button" class="link-btn" id="see-all">See all<span data-icon="chevron"></span></button>
+            </div>
+            <div class="list" id="today-top"></div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">Where it came from</h2></div>
+            <div class="card card-body bars" id="surfaces"></div>
+          </section>
+        </ui-tabs-panel>
+
+        <ui-tabs-panel value="posts" keep-mounted>
+          <div class="toolbar">
+            <ui-input-group class="search">
+              <span class="search-icon" data-icon="search"></span>
+              <ui-input><input id="q" type="search" placeholder="Search posts or @author" aria-label="Search saved posts" autocomplete="off" spellcheck="false" /></ui-input>
+              <ui-input-clear><button type="button" aria-label="Clear search" data-icon="x"></button></ui-input-clear>
+            </ui-input-group>
+
+            <div class="controls">
+              <ui-select id="f-kind" class="sel" default-value="all">
+                <ui-select-trigger><button type="button" aria-label="Post type"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="all" label="Type">All types<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="post">Posts<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="reply">Replies<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="quote">Quotes<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <ui-select id="f-format" class="sel" default-value="all">
+                <ui-select-trigger><button type="button" aria-label="Format"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="all" label="Format">All formats<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="text">Text only<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="photo">Photo<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="video">Video<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="link">Link<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <ui-select id="f-surface" class="sel" default-value="all">
+                <ui-select-trigger><button type="button" aria-label="Page it was seen on"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="all" label="Page">All pages<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="home">Home<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="profile">Profiles<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="post">Post page<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="search">Search<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="explore">Explore<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="top_posts">Top posts<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="bookmarks">Bookmarks<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="likes">Likes<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="list">Lists<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="community">Communities<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="other">Other<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <button type="button" class="icon-btn" id="clear" aria-label="Reset filters" title="Reset filters" data-icon="reset" hidden></button>
+            </div>
+
+            <div class="controls" id="rank-row" hidden>
+              <ui-select id="f-ranking" class="sel sel-fit" default-value="all">
+                <ui-select-trigger><button type="button" aria-label="Top posts ranking"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content id="f-ranking-items">
+                  <ui-select-item value="all" label="Ranking">All rankings<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+            </div>
+
+            <div class="controls">
+              <ui-select id="sort" class="sel sel-sort" default-value="speed">
+                <ui-select-trigger><button type="button" aria-label="Sort posts by"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="speed" title="Likes per hour when first seen">Speed<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="likes">Likes<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="views">Views<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="projected" title="Views at 48 hours old. An estimate for younger posts">Projected<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="replies">Replies<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="reposts">Reposts<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="bookmarks">Bookmarks<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="rate" title="Likes per view">Like rate<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="lift" title="Likes against this author&#39;s usual">Lift<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="new">Newest<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <button type="button" class="icon-btn" id="dir"></button>
+              <ui-select id="show" class="sel-icon" default-value="auto">
+                <ui-select-trigger><button type="button" class="icon-btn" aria-label="Number shown on each post" title="Number shown on each post" data-icon="hash"></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="auto">Same as sort<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="projected" title="Views at 48 hours old. An estimate for younger posts">Projected<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="speed" title="Likes per hour when first seen">Speed<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="lift" title="Likes against this author&#39;s usual">Lift<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="rate" title="Likes per view">Like rate<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <ui-segmented-control id="since" class="mini end" default-value="24h" aria-label="Posted within">
+                <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                <ui-segmented-control-item value="24h">24h</ui-segmented-control-item>
+                <ui-segmented-control-item value="7d">7d</ui-segmented-control-item>
+                <ui-segmented-control-item value="30d">30d</ui-segmented-control-item>
+                <ui-segmented-control-item value="all">All</ui-segmented-control-item>
+              </ui-segmented-control>
+            </div>
+          </div>
+
+          <section class="section">
+            <div class="card metrics" id="posts-stats">
+              <div class="metric"><span class="metric-value" id="s-total">&mdash;</span><span class="metric-label">Posts</span></div>
+              <div class="metric"><span class="metric-value" id="s-likes">&mdash;</span><span class="metric-label" title="Median likes">Med. likes</span></div>
+              <div class="metric"><span class="metric-value" id="s-views">&mdash;</span><span class="metric-label" title="Median views">Med. views</span></div>
+              <div class="metric"><span class="metric-value" id="s-rate">&mdash;</span><span class="metric-label">Like rate</span></div>
+            </div>
+            <p class="sr-only" id="posts-live" role="status"></p>
+            <div class="list" id="posts-list"></div>
+            <button type="button" class="link-btn more" id="posts-more" hidden>Show more</button>
+          </section>
+        </ui-tabs-panel>
+
+        <ui-tabs-panel value="trends" keep-mounted>
+          <div class="toolbar">
+            <ui-input-group class="search">
+              <span class="search-icon" data-icon="search"></span>
+              <ui-input><input id="tq" type="search" placeholder="Filter topics and trends" aria-label="Filter topics and trends" autocomplete="off" spellcheck="false" /></ui-input>
+              <ui-input-clear><button type="button" aria-label="Clear filter" data-icon="x"></button></ui-input-clear>
+            </ui-input-group>
+
+            <div class="controls">
+              <ui-select id="r-kind" class="sel" default-value="all">
+                <ui-select-trigger><button type="button" aria-label="Kind of topic"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="all" label="Kind">All kinds<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="phrase">Phrases<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="word">Words<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="hashtag">Hashtags<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="cashtag">Cashtags<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="domain">Links<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <ui-select id="r-context" class="sel" default-value="all" hidden>
+                <ui-select-trigger><button type="button" aria-label="Home tab"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content id="r-context-items">
+                  <ui-select-item value="all" label="Tab">All tabs<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+              <ui-segmented-control id="trend-since" class="mini end" default-value="24h" aria-label="Time window">
+                <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                <ui-segmented-control-item value="24h">24h</ui-segmented-control-item>
+                <ui-segmented-control-item value="7d">7d</ui-segmented-control-item>
+              </ui-segmented-control>
+            </div>
+          </div>
+
+          <section class="section">
+            <div class="section-head">
+              <h2 class="section-title">Rising in your feed <span class="section-meta" id="rising-meta"></span></h2>
+              <ui-select id="rising-sort" class="sel sel-mini" default-value="score">
+                <ui-select-trigger><button type="button" aria-label="Sort rising topics by"><ui-select-value></ui-select-value></button></ui-select-trigger>
+                <ui-select-content>
+                  <ui-select-item value="score" label="Rising">Fastest rising<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="posts" label="Posts">Most posts<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="authors" label="Authors">Most authors<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                  <ui-select-item value="new" label="New" title="Not seen in the 7 days before">New first<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+                </ui-select-content>
+              </ui-select>
+            </div>
+            <div class="list" id="rising-list"></div>
+          </section>
+
+          <ui-collapsible id="trends-fold" class="section">
+            <h2 class="section-title fold-title">
+              <ui-collapsible-trigger>
+                <button type="button" class="fold-head"><span>Trends seen</span><span class="section-meta" id="trend-meta"></span></button>
+              </ui-collapsible-trigger>
+            </h2>
+            <ui-collapsible-panel keep-mounted hidden>
+              <div class="section">
+                <ui-segmented-control id="trend-sort" class="mini fold-sort" default-value="seen" aria-label="Sort trends by">
+                  <ui-segmented-control-indicator></ui-segmented-control-indicator>
+                  <ui-segmented-control-item value="seen" title="Times seen">Seen</ui-segmented-control-item>
+                  <ui-segmented-control-item value="rank" title="Best rank">Rank</ui-segmented-control-item>
+                  <ui-segmented-control-item value="last" title="Seen most recently">Latest</ui-segmented-control-item>
+                </ui-segmented-control>
+                <div class="list" id="trend-list"></div>
+                <button type="button" class="link-btn more" id="trend-more" hidden></button>
+              </div>
+            </ui-collapsible-panel>
+          </ui-collapsible>
+        </ui-tabs-panel>
+
+        <ui-tabs-panel value="capture" keep-mounted>
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">This page</h2></div>
+            <div class="card metrics" id="page-metrics">
+              <div class="metric"><span class="metric-value metric-text" id="p-surface">&mdash;</span><span class="metric-label">Page</span></div>
+              <div class="metric"><span class="metric-value" id="p-drawn">&mdash;</span><span class="metric-label">Drawn</span></div>
+              <div class="metric"><span class="metric-value" id="p-saved">&mdash;</span><span class="metric-label">Saved</span></div>
+              <div class="metric"><span class="metric-value" id="p-failed">&mdash;</span><span class="metric-label">Failed</span></div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">Today by page</h2></div>
+            <div class="card table" id="health" role="table" aria-label="Capture results today by page type"></div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">Database</h2></div>
+            <dl class="card facts" id="db-facts"></dl>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><h2 class="section-title">Latest saved</h2></div>
+            <div class="list" id="recent"></div>
+          </section>
+        </ui-tabs-panel>
+      </ui-tabs>
+
+      <section class="post-view" id="post-view" aria-label="Post" hidden>
+        <div class="pv-bar">
+          <button type="button" class="icon-btn" id="pv-back" aria-label="Back" title="Back" data-icon="back"></button>
+          <span class="who" id="pv-who"></span>
+          <span class="sub" id="pv-age"></span>
+          <span class="acts" id="pv-acts"></span>
+        </div>
+        <div class="pv-body" id="pv-body"></div>
+      </section>
+      </main>
+
+      <footer class="statusbar">
+        <span class="dot" id="dot"></span>
+        <span class="status-text" id="status">Connecting</span>
+        <span class="status-meta" id="status-meta"></span>
+        <button type="button" class="icon-btn" id="refresh" aria-label="Refresh" title="Refresh" data-icon="refresh"></button>
+      </footer>
+    </div>
+    <script type="module" src="vendor/web.js"></script>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

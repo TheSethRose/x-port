@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs the X-Port host script with Bun, resolving the repo from this file (symlinks included).
+set -eu
+
+src=$0
+while [ -L "$src" ]; do
+  dir=$(cd -P "$(dirname "$src")" && pwd)
+  src=$(readlink "$src")
+  case $src in /*) ;; *) src=$dir/$src ;; esac
+done
+root=$(cd -P "$(dirname "$src")/.." && pwd)
+
+if command -v bun >/dev/null 2>&1; then
+  bun=$(command -v bun)
+elif [ -x "$HOME/.bun/bin/bun" ]; then
+  bun="$HOME/.bun/bin/bun"
+else
+  echo "xport: bun not found (install Bun 1.4+)" >&2
+  exit 127
+fi
+
+exec "$bun" "$root/host/xport.ts" "$@"
