@@ -3,6 +3,9 @@
 // database inside it. Unix never complains, which is why this only shows up there.
 import { existsSync, renameSync, rmSync } from "node:fs";
 
+// Every host a test starts inherits this, so no test asks GitHub for the latest release.
+process.env.XPORT_UPDATE_CHECK = "off";
+
 /** True once nothing else holds the database file open. A rename is refused while it is. */
 function unlocked(path: string): boolean {
   if (!existsSync(path)) return true;

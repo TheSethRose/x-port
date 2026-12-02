@@ -265,6 +265,24 @@ function renderStatus() {
   renderSync(state.sync);
 }
 
+function newer(a, b) {
+  const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  }
+  return false;
+}
+
+// A newer release: a button that installs it, or plain text on a repo checkout, which uses git pull.
+function renderUpdate() {
+  const u = state.update, node = $('update');
+  const show = !!u && typeof u.latest === 'string' && newer(u.latest, u.current);
+  node.hidden = !show;
+  if (!show) return;
+  node.disabled = !u.can_apply || !!state.updating;
+  node.textContent = state.updating ? 'Updating' : u.can_apply ? 'Update to v' + u.latest : 'Update available';
+}
+
 // The pool sync state, in a few words, or nothing when sync is off or unset.
 function renderSync(sync) {
   const node = $('sync');
@@ -978,6 +996,8 @@ async function load(showBusy) {
     if (!reply || reply.ok !== true) throw new Error((reply && reply.error) || 'Host not installed. Run install.sh.');
     state.lastCapture = reply.last_capture;
     state.sync = reply.sync || null;
+    state.update = reply.update || null;
+    renderUpdate();
     renderFailBadge(reply.failed_today);
     showError(null);
     // Skip the redraw when nothing changed, so open rows and hover states stay put.
@@ -1162,6 +1182,22 @@ $('refresh-tab').addEventListener('click', () => {
   try {
     Promise.resolve(chrome.tabs.reload(id)).catch(() => {});
   } catch (e) {}
+});
+
+// On success the extension reloads itself, which closes this panel.
+$('update').addEventListener('click', async () => {
+  if (state.updating) return;
+  state.updating = true;
+  renderUpdate();
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: 'update' });
+    if (!reply || reply.ok !== true) throw new Error((reply && reply.error) || 'Update failed');
+  } catch (e) {
+    showError((e && e.message) || String(e));
+  } finally {
+    state.updating = false;
+    renderUpdate();
+  }
 });
 
 // A new active tab, a navigation, or a reload each get the same check.

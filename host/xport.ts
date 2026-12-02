@@ -9,6 +9,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFAULT_SERVER, MIN_SYNC_VERSION, VERSION, cmdConnect, cmdDisconnect, cmdSync, dbPath, readConfig,
   syncDue, syncStatus, versionAtLeast } from "./sync.ts";
+import { applyUpdate, cmdUpdate, updateDue, updateInfo, writeState } from "./update.ts";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS posts(
@@ -896,7 +897,7 @@ function panelPayload(db: Database) {
        WHERE COALESCE(s.mine, 1) = 1
        ORDER BY s.seen_at DESC, s.rowid DESC LIMIT 10`).all() as any[],
     health: healthToday(db),
-    sync: syncStatus(db),
+    sync: syncStatus(db), update: updateInfo(),
   };
 }
 
@@ -918,7 +919,7 @@ function totals(db: Database) {
 
 function panelBase(db: Database) {
   const failed = Number((db.query("SELECT COALESCE(SUM(failed), 0) AS n FROM health WHERE day = ?").get(dayString()) as any)?.n ?? 0);
-  return { ok: true, last_capture: lastCapture(db), failed_today: failed, sync: syncStatus(db) };
+  return { ok: true, last_capture: lastCapture(db), failed_today: failed, sync: syncStatus(db), update: updateInfo() };
 }
 
 function overviewPayload(db: Database) {
@@ -1044,13 +1045,14 @@ function handleMessage(msg: any): any {
   }
 }
 
-// The program to run a background sync with: this source file through Bun, or the compiled
-// program itself. A program is launched by Chrome, so it has no arguments to inherit.
-function syncCommand(): string[] {
+// Starts this program again, detached, for background work: this source file through Bun, or the
+// compiled program itself. A program is launched by Chrome, so it has no arguments to inherit.
+function spawnSelf(...args: string[]) {
   const self = String(Bun.main ?? "");
-  return /\.(ts|tsx|js|mjs|cjs)$/.test(self)
-    ? [process.execPath, self, "sync", "--quiet"]
-    : [process.execPath, "sync", "--quiet"];
+  const argv = /\.(ts|tsx|js|mjs|cjs)$/.test(self) ? [self, ...args] : args;
+  const child = spawn(process.execPath, argv, { detached: true, stdio: "ignore", windowsHide: true });
+  child.on("error", () => {});
+  child.unref();
 }
 
 // Runs after the reply is written, and never delays or changes it. With no config.json nothing
@@ -1062,22 +1064,31 @@ function startBackgroundSync() {
     let due = false;
     try { due = syncDue(db); } finally { db.close(); }
     if (!due) return;
-    const [cmd, ...args] = syncCommand();
-    const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
-    child.on("error", () => {});
-    child.unref();
+    spawnSelf("sync", "--quiet");
   } catch { /* a capture or a query is never affected by sync */ }
+}
+
+// Once a day, after the reply, a detached run asks GitHub for the latest release. The time is
+// written first, so a burst of messages starts one check. XPORT_UPDATE_CHECK=off is for tests.
+function startBackgroundUpdateCheck() {
+  try {
+    if (process.env.XPORT_UPDATE_CHECK === "off" || !updateDue()) return;
+    writeState({ checked_at: now() });
+    spawnSelf("update", "--check", "--quiet");
+  } catch { /* a capture or a query is never affected by the update check */ }
 }
 
 async function hostMain() {
   let reply: any;
   try {
-    reply = handleMessage(decodeFrame(await readStdin()));
+    const msg = decodeFrame(await readStdin());
+    reply = str(msg?.type) === "update" ? await applyUpdate() : handleMessage(msg);
   } catch (e: any) {
     reply = { ok: false, error: String(e?.message ?? e) };
   }
   await Bun.write(Bun.stdout, encodeFrame(reply));
   startBackgroundSync();
+  startBackgroundUpdateCheck();
   process.exit(0);
 }
 
@@ -1111,7 +1122,8 @@ const COMMANDS: Record<string, (db: Database, x: any) => void> = {
 const SYNC_AFTER = new Set(["today", "top", "search", "topics", "author", "thread", "trends"]);
 
 const USAGE = "usage: xport today|top|search|topics|author|thread|trends|sql|status|schema|prune"
-  + "|sync|connect|disconnect [--json]\n"
+  + "|sync|connect|disconnect|update [--json]\n"
+  + "  xport update          installs the latest release; --check only looks, --off / --on sets the daily check\n"
   + `  xport connect [url]   url defaults to ${DEFAULT_SERVER}; the token is typed at a hidden prompt or piped in`;
 
 async function main() {
@@ -1128,6 +1140,7 @@ async function main() {
     if (cmd === "serve") return void (await server.cmdServe(x));
     return void server.cmdAdmin(x);
   }
+  if (cmd === "update") return void (await cmdUpdate(x));
   if (cmd === "disconnect") {
     const db = openDb();
     try { cmdDisconnect(db); } finally { db.close(); }
