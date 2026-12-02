@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFile
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { VERSION, baseUrl, configPath, runSync, syncGet, syncSet, takeLease, wirePlace, wireSighting } from "./sync.ts";
+import { removeTemp } from "./testkit.ts";
 
 const BUN = process.execPath;
 const SCRIPT = join(import.meta.dir, "xport.ts");
@@ -13,13 +14,20 @@ const SAVED_ENV = process.env.XPORT_DB;
 const now = () => Math.floor(Date.now() / 1000);
 const T = now() - 1800;
 
-afterEach(() => {
+// Every temp folder this file made, with the database inside it, removed after its test.
+const temps: { dir: string; db: string }[] = [];
+
+afterEach(async () => {
   if (SAVED_ENV === undefined) delete process.env.XPORT_DB;
   else process.env.XPORT_DB = SAVED_ENV;
+  for (const t of temps.splice(0)) await removeTemp(t.dir, t.db);
 });
 
 function tempDb(): string {
-  return join(mkdtempSync(join(tmpdir(), "xport-sync-")), "xport.db");
+  const dir = mkdtempSync(join(tmpdir(), "xport-sync-"));
+  const db = join(dir, "xport.db");
+  temps.push({ dir, db });
+  return db;
 }
 
 function point(db: string): string {
@@ -58,13 +66,13 @@ async function cli(dbPath: string, args: string[], stdin?: string) {
 
 function q<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath, { readonly: true });
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 
 // Writes from the test itself, such as a row a pull would have written.
 function w<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath);
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 
 const count = (dbPath: string, sql: string, ...p: any[]) =>
@@ -758,7 +766,8 @@ describe("connect and disconnect", () => {
 
       const cfg = JSON.parse(readFileSync(configPath(), "utf8"));
       expect(cfg).toEqual({ server: s.url, token: "piped-secret-token" });
-      expect(statSync(configPath()).mode & 0o777).toBe(0o600);
+      // Windows has no POSIX modes, so the 0600 check only means something elsewhere.
+      if (process.platform !== "win32") expect(statSync(configPath()).mode & 0o777).toBe(0o600);
       // The file is written in its own folder and renamed into place, so no temporary copy is left.
       expect(readdirSync(dirname(configPath())).filter((f) => f !== "config.json" && f.startsWith(".config")))
         .toEqual([]);

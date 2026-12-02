@@ -2,10 +2,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addUser, cmdAdmin, cmdServe, createHandler, MAX_BODY, openServerDb } from "./server";
+import { removeTemp } from "./testkit.ts";
 
 const T0 = 1_800_000_000; // the fake clock's start, unix seconds
 const DAY = 86400;
@@ -544,7 +545,7 @@ describe("daily caps", () => {
       expect(db.query("SELECT COUNT(*) AS n FROM sightings").get()).toEqual({ n: 1 });
       db.close();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeTemp(dir, join(dir, "server.db"));
     }
   });
 });
@@ -586,7 +587,7 @@ describe("migration", () => {
         db.close();
       }
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeTemp(dir, join(dir, "server.db"));
     }
   });
 });
@@ -900,9 +901,9 @@ describe("admin and serve", () => {
   const dirs: string[] = [];
   const stops: (() => void)[] = [];
   const tmp = () => { const d = mkdtempSync(join(tmpdir(), "xps-")); dirs.push(d); return d; };
-  afterEach(() => {
-    for (const stop of stops.splice(0)) stop();
-    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  afterEach(async () => {
+    for (const stop of stops.splice(0)) { try { stop(); } catch { /* already stopped */ } }
+    for (const d of dirs.splice(0)) await removeTemp(d);
   });
 
   /** Runs a command and returns what it printed. */

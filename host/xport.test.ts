@@ -1,9 +1,10 @@
 // X-Port host tests. Every test gets its own XPORT_DB in the OS temp dir.
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTemp } from "./testkit.ts";
 
 const BUN = process.execPath;
 const NOW = Math.floor(Date.now() / 1000);
@@ -13,8 +14,17 @@ const T = Math.max(NOW - 1800, MIDNIGHT + 60);
 const SCRIPT = join(import.meta.dir, "xport.ts");
 
 function tempDb(): string {
-  return join(mkdtempSync(join(tmpdir(), "xport-test-")), "xport.db");
+  const dir = mkdtempSync(join(tmpdir(), "xport-test-"));
+  const db = join(dir, "xport.db");
+  temps.push({ dir, db });
+  return db;
 }
+
+// Nothing here starts a detached sync (no config.json exists), so this only retries a locked file.
+const temps: { dir: string; db: string }[] = [];
+afterEach(async () => {
+  for (const t of temps.splice(0)) await removeTemp(t.dir, t.db);
+});
 
 function frame(obj: any): Uint8Array {
   const body = new TextEncoder().encode(JSON.stringify(obj));
@@ -53,7 +63,7 @@ function cli(dbPath: string, args: string[]) {
 
 function read<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath, { readonly: true });
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 
 const count = (dbPath: string, sql: string, ...p: any[]) =>

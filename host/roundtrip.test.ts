@@ -3,10 +3,11 @@
 // would freeze the only thread the server can answer on.
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { addUser, createHandler, openServerDb } from "./server.ts";
+import { removeTemp, waitFor } from "./testkit.ts";
 
 const BUN = process.execPath;
 const SCRIPT = join(import.meta.dir, "xport.ts");
@@ -18,16 +19,18 @@ const DAY = 86400;
 
 // ---------- fixtures ----------
 
-const dirs: string[] = [], stops: (() => void)[] = [];
-afterEach(() => {
+// Each temp folder with the database inside it, so cleanup can wait for a detached sync child.
+const temps: { dir: string; db: string }[] = [], stops: (() => void)[] = [];
+afterEach(async () => {
   for (const stop of stops.splice(0)) { try { stop(); } catch { /* already stopped */ } }
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  for (const t of temps.splice(0)) await removeTemp(t.dir, t.db);
 });
 
 function tempDb(): string {
   const d = mkdtempSync(join(tmpdir(), "xport-rt-"));
-  dirs.push(d);
-  return join(d, "xport.db");
+  const db = join(d, "xport.db");
+  temps.push({ dir: d, db });
+  return db;
 }
 
 function frame(obj: any): Uint8Array {
@@ -63,14 +66,16 @@ async function cli(dbPath: string, args: string[], stdin?: string) {
   return { code, out: out.trim(), err: err.trim() };
 }
 
+// A detached sync child may hold the write lock for a moment, so every connection waits for it
+// instead of failing with SQLITE_BUSY.
 function q<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath, { readonly: true });
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 // Writes from the test itself, such as pretending five minutes have passed.
 function w<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath);
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 
 const count = (dbPath: string, sql: string, ...p: any[]) =>
@@ -137,15 +142,21 @@ const configure = (dbPath: string, url: string) =>
 /** The real handler behind a real socket, on a temp database. */
 function serve() {
   const dir = mkdtempSync(join(tmpdir(), "xport-rt-server-"));
-  dirs.push(dir);
-  const db = openServerDb(join(dir, "server.db"));
+  const dbPath = join(dir, "server.db");
+  temps.push({ dir, db: dbPath });
+  const db = openServerDb(dbPath);
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: createHandler(db) });
-  stops.push(() => server.stop(true));
+  const stop = () => {
+    try { server.stop(true); } catch { /* already stopped */ }
+    // Closing the database lets Windows delete the folder the test leaves behind.
+    try { db.close(); } catch { /* already closed */ }
+  };
+  stops.push(stop);
   return {
     url: `http://127.0.0.1:${server.port}`,
     db,
     user: (name: string) => addUser(db, name).token,
-    stop: () => { try { server.stop(true); } catch { /* already stopped */ } },
+    stop,
   };
 }
 
@@ -275,7 +286,10 @@ describe("pool round trip", () => {
     expect(today.code).toBe(0);
     expect(today.out).not.toContain("a fresh pooled post");
     expect(Date.now() - started).toBeLessThan(1000);
-    for (let i = 0; i < 200 && !count(b.db, "SELECT COUNT(*) AS n FROM posts WHERE id = '3103'"); i++) await Bun.sleep(25);
+    // The child is detached, so the command above has already returned: poll for what it leaves.
+    const pulled = () => count(b.db, "SELECT COUNT(*) AS n FROM posts WHERE id = '3103'") === 1
+      && count(b.db, "SELECT COUNT(*) AS n FROM sightings WHERE post_id = '3103' AND mine = 0 AND dirty = 0") === 1;
+    expect(await waitFor(pulled)).toBe(true);
     expect(rows(b.db, "SELECT mine, dirty FROM sightings WHERE post_id = '3103'")).toEqual([{ mine: 0, dirty: 0 }]);
     // The next read shows it, because it was already local.
     expect((await cli(b.db, ["today"])).out).toContain("a fresh pooled post");
@@ -446,12 +460,12 @@ describe("background sync", () => {
     const reply = await host(db, { type: "query", name: "panel" });
     expect(reply.reply.ok).toBe(true);
     // The child is detached, so it arrives after the host has gone.
-    for (let i = 0; i < 100 && !s.hits.length; i++) await Bun.sleep(50);
-    expect(s.hits.length).toBeGreaterThan(0);
+    const pushed = () => count(db, "SELECT COUNT(*) AS n FROM sightings WHERE dirty > 0") === 0;
+    expect(await waitFor(() => s.hits.length > 0 && pushed())).toBe(true);
     expect(s.hits[0].path).toBe("/v1/push");
     expect(s.hits[0].body.sightings.length).toBe(1);
     // It really was a sync: the row is no longer waiting to go.
-    expect(count(db, "SELECT COUNT(*) AS n FROM sightings WHERE dirty > 0")).toBe(0);
+    expect(pushed()).toBe(true);
   });
 
   test("with no config.json the host starts nothing", async () => {
