@@ -139,6 +139,51 @@ describe("ingest", () => {
   });
 });
 
+describe("dirty counter", () => {
+  test("every change adds one to dirty", () => {
+    const db = tempDb(), v = "1.1.0";
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 10, seen_at: T })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(1);
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 11, seen_at: T + 600 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(2);
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 12, seen_at: T + 900 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(3);
+    // An old extension changes the row but does not make it download any sooner.
+    host(db, { type: "ingest", posts: [post({ id: "a", likes: 13, seen_at: T + 1200 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(3);
+
+    host(db, { type: "ingest", v, trends: [{ name: "AI agents", surface: "explore", rank: 1, seen_at: T }] });
+    host(db, { type: "ingest", v, trends: [{ name: "AI agents", surface: "explore", rank: 2, seen_at: T + 600 }] });
+    expect(count(db, "SELECT dirty AS n FROM trends")).toBe(2);
+
+    host(db, { type: "ingest", v, authors: [{ handle: "ann", followers: 1 }] });
+    host(db, { type: "ingest", v, authors: [{ handle: "ann", followers: 2 }] });
+    expect(count(db, "SELECT dirty AS n FROM authors")).toBe(2);
+  });
+
+  test("text and quote fields remember which capture set them", () => {
+    const db = tempDb();
+    const row = () => read(db, (d) => d.query("SELECT text, text_v, quote_author, quote_text, quote_v FROM posts").get() as any);
+    // An old extension, then a versioned one that carries no text of its own.
+    host(db, { type: "ingest", posts: [post({ text: "old words", quote_author: "bo", quote_text: "quoted words" })] });
+    expect(row()).toMatchObject({ text: "old words", text_v: 0, quote_v: 0 });
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: null, quote_author: null, quote_text: null, seen_at: T + 60 })] });
+    expect(row()).toMatchObject({ text: "old words", text_v: 0, quote_v: 0 });
+
+    // A versioned capture with text marks what it set.
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: "new words", quote_author: "bo", quote_text: "quoted words", seen_at: T + 120 })] });
+    expect(row()).toMatchObject({ text: "new words", text_v: 1, quote_v: 1 });
+
+    // An old capture that replaces the text takes the mark away again.
+    host(db, { type: "ingest", posts: [post({ text: "older words", quote_author: "bo", quote_text: "quoted words", seen_at: T + 180 })] });
+    expect(row()).toMatchObject({ text: "older words", text_v: 0 });
+
+    // A cut text never replaces a full one, so it leaves the mark alone.
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: "older", text_cut: 1, quote_author: "bo", quote_text: "quoted words", seen_at: T + 240 })] });
+    expect(row()).toMatchObject({ text: "older words", text_v: 0 });
+  });
+});
+
 describe("search", () => {
   test("full-text finds an ingested post and follows text updates", () => {
     const db = tempDb();

@@ -3,9 +3,12 @@
 // Bun 1.4, bun:sqlite, no packages. Times are unix seconds. IDs are strings.
 
 import { Database } from "bun:sqlite";
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { MIN_SYNC_VERSION, VERSION, cmdConnect, cmdDisconnect, cmdSync, dbPath, readConfig,
+  syncDue, syncStatus, versionAtLeast } from "./sync.ts";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS posts(
@@ -13,17 +16,22 @@ CREATE TABLE IF NOT EXISTS posts(
   text TEXT, text_cut INTEGER, lang TEXT, created_at INTEGER,
   kind TEXT, thread_id TEXT, reply_to TEXT, quote_author TEXT, quote_text TEXT,
   links TEXT, media TEXT, bookmarked INTEGER, first_seen INTEGER, last_seen INTEGER,
-  replies INTEGER, reposts INTEGER, likes INTEGER, bookmarks INTEGER, views INTEGER);
+  replies INTEGER, reposts INTEGER, likes INTEGER, bookmarks INTEGER, views INTEGER,
+  protected INTEGER, quote_protected INTEGER, text_v INTEGER, quote_v INTEGER);
 CREATE TABLE IF NOT EXISTS sightings(
-  post_id TEXT, seen_at INTEGER, surface TEXT, context TEXT, on_screen INTEGER,
+  post_id TEXT, sid TEXT, mine INTEGER, dirty INTEGER,
+  seen_at INTEGER, surface TEXT, context TEXT, on_screen INTEGER,
   reposted_by TEXT, replies INTEGER, reposts INTEGER, likes INTEGER, bookmarks INTEGER, views INTEGER);
 CREATE TABLE IF NOT EXISTS trends(
+  tid TEXT, mine INTEGER, dirty INTEGER,
   seen_at INTEGER, surface TEXT, rank INTEGER, name TEXT, category TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS authors(
   handle TEXT PRIMARY KEY, name TEXT, verified INTEGER, followers INTEGER,
-  following INTEGER, bio TEXT, updated_at INTEGER);
+  following INTEGER, bio TEXT, updated_at INTEGER, protected INTEGER, dirty INTEGER);
 CREATE TABLE IF NOT EXISTS health(day TEXT, surface TEXT, drawn INTEGER, saved INTEGER, skipped INTEGER, failed INTEGER,
   PRIMARY KEY(day, surface));
+CREATE TABLE IF NOT EXISTS sync(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS pool_searches(term TEXT PRIMARY KEY, users INTEGER, last_seen INTEGER);
 CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
   text, quote_text, author, content='posts', content_rowid='rowid');
 CREATE TRIGGER IF NOT EXISTS posts_ai AFTER INSERT ON posts BEGIN
@@ -153,14 +161,47 @@ function median(xs: number[]): number {
   const a = [...xs].sort((x, y) => x - y), mid = a.length >> 1;
   return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
 }
-function dbPath(): string {
-  const env = process.env.XPORT_DB;
-  if (env && env.trim()) return env.trim();
-  return join(homedir(), "Library", "Application Support", "X-Port", "xport.db");
-}
 function dbBytes(): number {
   try { return statSync(dbPath()).size; } catch { return 0; }
 }
+
+// Columns added after the first release. Only columns, indexes and tables are added, so this is
+// safe to run on every open, including on a database made by the current code.
+const MIGRATIONS: Record<string, [string, string][]> = {
+  posts: [["protected", "INTEGER"], ["quote_protected", "INTEGER"], ["text_v", "INTEGER"], ["quote_v", "INTEGER"]],
+  sightings: [["sid", "TEXT"], ["mine", "INTEGER"], ["dirty", "INTEGER"]],
+  trends: [["tid", "TEXT"], ["mine", "INTEGER"], ["dirty", "INTEGER"]],
+  authors: [["protected", "INTEGER"], ["dirty", "INTEGER"]],
+};
+
+// Rows that exist before the migration get sid or tid, mine = 1 and dirty = 0: they were captured
+// before lock detection, so they never upload.
+function migrate(db: Database) {
+  const missing: [string, string, string][] = [];
+  for (const [table, cols] of Object.entries(MIGRATIONS)) {
+    const have = new Set((db.query(`PRAGMA table_info(${table})`).all() as any[]).map((c) => String(c.name)));
+    for (const [name, type] of cols) if (!have.has(name)) missing.push([table, name, type]);
+  }
+  // A database that is already current takes no write lock here.
+  if (missing.length) {
+    db.transaction(() => {
+      for (const [table, name, type] of missing) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+      const added = new Set(missing.map(([table, name]) => `${table}.${name}`));
+      for (const [table, col] of [["sightings", "sid"], ["trends", "tid"]] as const) {
+        if (!added.has(`${table}.${col}`)) continue;
+        const edit = db.query(`UPDATE ${table} SET ${col} = ?, mine = 1, dirty = 0 WHERE rowid = ?`);
+        for (const r of db.query(`SELECT rowid AS rid FROM ${table} WHERE ${col} IS NULL`).all() as any[]) edit.run(randomUUID(), r.rid);
+      }
+      if (added.has("authors.dirty")) db.exec("UPDATE authors SET dirty = 0 WHERE dirty IS NULL");
+      if (added.has("authors.protected")) db.exec("UPDATE authors SET protected = 0 WHERE protected IS NULL");
+      // posts.protected and quote_protected stay NULL on older rows, which every reader treats as 0.
+    }).immediate();
+  }
+  // New rows always carry an id, so a NULL sid or tid can only come from an older database.
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS sightings_sid ON sightings(sid);
+    CREATE UNIQUE INDEX IF NOT EXISTS trends_tid ON trends(tid);`);
+}
+
 function openDb(readonly = false): Database {
   const path = dbPath();
   if (!readonly && path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -175,98 +216,121 @@ function openDb(readonly = false): Database {
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = NORMAL");
     db.exec(SCHEMA);
+    migrate(db);
   }
   return db;
 }
 
 // ---------- ingest ----------
 
-function ingestPost(db: Database, p: any, ts: number) {
+function ingestPost(db: Database, p: any, ts: number, syncable: boolean) {
   if (!p || p.id === null || p.id === undefined || p.id === "") return;
   const id = String(p.id), seenAt = num(p.seen_at) ?? ts;
   const surface = str(p.surface) ?? "other", context = str(p.context);
   const ex = db.query("SELECT * FROM posts WHERE id = ?").get(id) as any;
+  const dirty = syncable ? 1 : 0;
 
   const cutIn = p.text_cut === null || p.text_cut === undefined ? null : (p.text_cut ? 1 : 0);
   let text = ex?.text ?? null, textCut = ex?.text_cut ?? null;
   // A cut text never replaces a known full one.
   const guarded = typeof p.text === "string" && !!ex && ex.text_cut === 0 && cutIn !== 0;
-  if (typeof p.text === "string" && !guarded) { text = p.text; textCut = cutIn; }
+  // Provenance: the stored text and quote fields upload only when a capture carrying `v` set them
+  // last. Text or a quote first stored by an old extension therefore never leaves this machine.
+  let textV = ex?.text_v ?? null, quoteV = ex?.quote_v ?? null;
+  if (typeof p.text === "string" && !guarded) { text = p.text; textCut = cutIn; textV = syncable ? 1 : 0; }
+  const quoteAuthor = str(p.quote_author), quoteText = str(p.quote_text);
+  if (quoteAuthor !== null || quoteText !== null) quoteV = syncable ? 1 : 0;
 
   const row = {
     id, author: str(p.author) ?? ex?.author ?? null, author_name: str(p.author_name) ?? ex?.author_name ?? null,
-    verified: num(p.verified) ?? ex?.verified ?? null, text, text_cut: textCut,
+    verified: num(p.verified) ?? ex?.verified ?? null, text, text_cut: textCut, text_v: textV,
     lang: str(p.lang) ?? ex?.lang ?? null, created_at: num(p.created_at) ?? ex?.created_at ?? null,
     kind: str(p.kind) ?? ex?.kind ?? null, thread_id: str(p.thread_id) ?? ex?.thread_id ?? null,
-    reply_to: str(p.reply_to) ?? ex?.reply_to ?? null, quote_author: str(p.quote_author) ?? ex?.quote_author ?? null,
-    quote_text: str(p.quote_text) ?? ex?.quote_text ?? null, links: jsonish(p.links) ?? ex?.links ?? null,
+    reply_to: str(p.reply_to) ?? ex?.reply_to ?? null, quote_author: quoteAuthor ?? ex?.quote_author ?? null,
+    quote_text: quoteText ?? ex?.quote_text ?? null, quote_v: quoteV, links: jsonish(p.links) ?? ex?.links ?? null,
     media: jsonish(p.media) ?? ex?.media ?? null, bookmarked: Math.max(num(p.bookmarked) ?? 0, ex?.bookmarked ?? 0),
     first_seen: ex?.first_seen ?? seenAt, last_seen: Math.max(ex?.last_seen ?? 0, seenAt),
     replies: num(p.replies) ?? ex?.replies ?? null, reposts: num(p.reposts) ?? ex?.reposts ?? null,
     likes: num(p.likes) ?? ex?.likes ?? null, bookmarks: num(p.bookmarks) ?? ex?.bookmarks ?? null,
-    views: num(p.views) ?? ex?.views ?? null };
+    views: num(p.views) ?? ex?.views ?? null,
+    // A lock seen once is never forgotten.
+    protected: Math.max(num(p.protected) ?? 0, num(ex?.protected) ?? 0),
+    quote_protected: Math.max(num(p.quote_protected) ?? 0, num(ex?.quote_protected) ?? 0) };
   const cols = Object.keys(row);
   db.query(`INSERT INTO posts(${cols.join(",")}) VALUES(${cols.map(() => "?").join(",")})
     ON CONFLICT(id) DO UPDATE SET ${cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ")}`)
     .run(...(cols.map((c) => (row as any)[c]) as any[]));
 
   // One sighting per post+surface+context; renewed only after 30 minutes with changed counts.
+  // Only this machine's rows are matched, so a pooled row is never written by a capture.
   const last = db.query(
-    "SELECT rowid AS rid, * FROM sightings WHERE post_id = ? AND surface = ? AND context IS ? ORDER BY seen_at DESC, rowid DESC LIMIT 1"
+    `SELECT rowid AS rid, * FROM sightings WHERE post_id = ? AND surface = ? AND context IS ? AND COALESCE(mine, 1) = 1
+     ORDER BY seen_at DESC, rowid DESC LIMIT 1`
   ).get(id, surface, context) as any;
   const counts = COLS.map((k) => num(p[k]));
   const onScreen = Math.max(last?.on_screen ?? 0, p.on_screen ? 1 : 0);
   const changed = !!last && counts.some((v, i) => v !== null && v !== last[COLS[i]]);
   const insert = () => db.query(
-    `INSERT INTO sightings(post_id, seen_at, surface, context, on_screen, reposted_by, ${COLS.join(",")})
-     VALUES(?,?,?,?,?,?,${COLS.map(() => "?").join(",")})`
-  ).run(id, seenAt, surface, context, onScreen, str(p.reposted_by) ?? last?.reposted_by ?? null, ...(counts as any[]));
+    `INSERT INTO sightings(post_id, sid, mine, dirty, seen_at, surface, context, on_screen, reposted_by, ${COLS.join(",")})
+     VALUES(?,?,?,?,?,?,?,?,?,${COLS.map(() => "?").join(",")})`
+  ).run(id, randomUUID(), 1, dirty, seenAt, surface, context, onScreen,
+    str(p.reposted_by) ?? last?.reposted_by ?? null, ...(counts as any[]));
 
   if (!last) insert();
   else if (seenAt - last.seen_at >= 1800 && changed) insert();
   else db.query(
     `UPDATE sightings SET seen_at = MAX(COALESCE(seen_at, 0), ?), on_screen = MAX(COALESCE(on_screen, 0), ?),
-       reposted_by = COALESCE(?, reposted_by), ${COLS.map((k) => `${k} = COALESCE(?, ${k})`).join(", ")}
+       reposted_by = COALESCE(?, reposted_by), dirty = COALESCE(dirty, 0) + COALESCE(?, 0),
+       ${COLS.map((k) => `${k} = COALESCE(?, ${k})`).join(", ")}
      WHERE rowid = ?`
-  ).run(seenAt, onScreen, str(p.reposted_by), ...(counts as any[]), last.rid);
+  ).run(seenAt, onScreen, str(p.reposted_by), dirty, ...(counts as any[]), last.rid);
 }
 
-function ingestTrend(db: Database, t: any) {
+function ingestTrend(db: Database, t: any, syncable: boolean) {
   const name = str(t?.name);
   if (!name) return;
   const seenAt = num(t.seen_at) ?? now(), surface = str(t.surface) ?? "other";
-  const rank = num(t.rank), category = str(t.category), detail = str(t.detail);
+  const rank = num(t.rank), category = str(t.category), detail = str(t.detail), dirty = syncable ? 1 : 0;
   // One row per name and surface per 30 minutes: update the latest row inside the window,
   // otherwise open a new snapshot. seen_at is left alone so snapshots keep a 30-minute cadence.
+  // Only this machine's rows are matched.
   const last = db.query(
-    "SELECT rowid AS rid, seen_at FROM trends WHERE name = ? AND surface = ? ORDER BY seen_at DESC, rowid DESC LIMIT 1"
+    `SELECT rowid AS rid, seen_at FROM trends WHERE name = ? AND surface = ? AND COALESCE(mine, 1) = 1
+     ORDER BY seen_at DESC, rowid DESC LIMIT 1`
   ).get(name, surface) as any;
   if (last && seenAt - last.seen_at < 1800) {
-    db.query("UPDATE trends SET rank = COALESCE(?, rank), category = COALESCE(?, category), detail = COALESCE(?, detail) WHERE rowid = ?")
-      .run(rank, category, detail, last.rid);
+    db.query(`UPDATE trends SET rank = COALESCE(?, rank), category = COALESCE(?, category), detail = COALESCE(?, detail),
+        dirty = COALESCE(dirty, 0) + COALESCE(?, 0) WHERE rowid = ?`)
+      .run(rank, category, detail, dirty, last.rid);
   } else {
-    db.query("INSERT INTO trends(seen_at, surface, rank, name, category, detail) VALUES(?,?,?,?,?,?)")
-      .run(seenAt, surface, rank, name, category, detail);
+    db.query("INSERT INTO trends(tid, mine, dirty, seen_at, surface, rank, name, category, detail) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(randomUUID(), 1, dirty, seenAt, surface, rank, name, category, detail);
   }
 }
 
-function ingestAuthor(db: Database, a: any, ts: number) {
+function ingestAuthor(db: Database, a: any, ts: number, syncable: boolean) {
   const handle = str(a?.handle)?.replace(/^@/, "");
   if (!handle) return;
-  db.query(`INSERT INTO authors(handle, name, verified, followers, following, bio, updated_at) VALUES(?,?,?,?,?,?,?)
+  db.query(`INSERT INTO authors(handle, name, verified, followers, following, bio, updated_at, protected, dirty)
+    VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(handle) DO UPDATE SET name = COALESCE(excluded.name, name),
       verified = COALESCE(excluded.verified, verified), followers = COALESCE(excluded.followers, followers),
       following = COALESCE(excluded.following, following), bio = COALESCE(excluded.bio, bio),
+      protected = MAX(COALESCE(excluded.protected, 0), COALESCE(protected, 0)),
+      dirty = COALESCE(dirty, 0) + COALESCE(excluded.dirty, 0),
       updated_at = excluded.updated_at`)
-    .run(handle, str(a.name), num(a.verified), num(a.followers), num(a.following), str(a.bio), ts);
+    .run(handle, str(a.name), num(a.verified), num(a.followers), num(a.following), str(a.bio), ts,
+      num(a.protected) ?? 0, syncable ? 1 : 0);
 }
 
 function ingestAll(db: Database, msg: any): number {
   const ts = now(), day = dayString(ts);
+  // Only an extension that reports a version this host can sync creates uploadable rows.
+  const syncable = versionAtLeast(msg?.v, MIN_SYNC_VERSION);
   db.transaction(() => {
-    for (const p of Array.isArray(msg.posts) ? msg.posts : []) ingestPost(db, p, ts);
-    for (const t of Array.isArray(msg.trends) ? msg.trends : []) ingestTrend(db, t);
-    for (const a of Array.isArray(msg.authors) ? msg.authors : []) ingestAuthor(db, a, ts);
+    for (const p of Array.isArray(msg.posts) ? msg.posts : []) ingestPost(db, p, ts, syncable);
+    for (const t of Array.isArray(msg.trends) ? msg.trends : []) ingestTrend(db, t, syncable);
+    for (const a of Array.isArray(msg.authors) ? msg.authors : []) ingestAuthor(db, a, ts, syncable);
     for (const h of Array.isArray(msg.health) ? msg.health : []) {
       const surface = str(h?.surface);
       if (!surface) continue;
@@ -465,12 +529,17 @@ function searchesToday(db: Database, since = 86400) {
      WHERE surface = 'search' AND context IS NOT NULL AND seen_at >= ? ORDER BY context LIMIT 50`)
     .all(now() - since) as any[];
 }
+// Terms three or more people searched for, kept by a pull. Empty until then.
+function poolSearches(db: Database) {
+  return db.query("SELECT term, users FROM pool_searches ORDER BY users DESC, last_seen DESC, term LIMIT 50").all() as any[];
+}
 function healthToday(db: Database) {
   return db.query("SELECT * FROM health WHERE day = ? ORDER BY surface").all(dayString()) as any[];
 }
 function lastCapture(db: Database): number | null {
-  const a = Number((db.query("SELECT MAX(last_seen) AS t FROM posts").get() as any)?.t ?? 0);
-  const b = Number((db.query("SELECT MAX(seen_at) AS t FROM trends").get() as any)?.t ?? 0);
+  // This machine's rows only: pooled ones say nothing about what this host recorded.
+  const a = Number((db.query("SELECT MAX(seen_at) AS t FROM sightings WHERE COALESCE(mine, 1) = 1").get() as any)?.t ?? 0);
+  const b = Number((db.query("SELECT MAX(seen_at) AS t FROM trends WHERE COALESCE(mine, 1) = 1").get() as any)?.t ?? 0);
   return Math.max(a, b) || null;
 }
 
@@ -622,9 +691,11 @@ function filtersFrom(x: any): Opts {
 function cmdToday(db: Database, x: any) {
   const context = typeof x.flags.context === "string" ? x.flags.context : undefined;
   const top = rankPosts(db, { since: "24h", limit: 8, by: "speed", context });
-  const trends = trendSummary(db), searches = searchesToday(db), rising = risingTerms(db, "24h", 10, context);
+  const trends = trendSummary(db), searches = searchesToday(db), pool = poolSearches(db);
+  const rising = risingTerms(db, "24h", 10, context);
   if (x.flags.json) return console.log(JSON.stringify({
-    posts: postsFirstSeenToday(db), top, trends, searches, rising, health: healthToday(db), last_capture: lastCapture(db) }));
+    posts: postsFirstSeenToday(db), top, trends, searches, rising, health: healthToday(db), last_capture: lastCapture(db),
+    ...(pool.length ? { pool_searches: pool } : {}) }));
   console.log(`posts=${postsFirstSeenToday(db)} trends=${trends.length} last=${stamp(lastCapture(db))}`);
   console.log("fastest");
   for (const r of top) console.log(postLine(r, metrics(r, "speed")));
@@ -632,6 +703,11 @@ function cmdToday(db: Database, x: any) {
   for (const t of trends) console.log(`${t.name} x${t.seen} surface=${t.surface} rank=${t.best ?? "?"} last=${stamp(t.last)}`);
   console.log("searches");
   for (const s of searches) console.log(oneLine(s.context, 120));
+  // What the pool says other people searched for. Nothing is printed when it holds nothing.
+  if (pool.length) {
+    console.log("pool searches");
+    for (const t of pool) console.log(`${oneLine(t.term, 100)} users=${t.users}`);
+  }
   console.log("rising");
   for (const r of rising) console.log(topicLine(r));
   const bad = healthToday(db).filter((h) => (h.failed ?? 0) > 0);
@@ -717,14 +793,19 @@ function cmdSchema(db: Database, x: any) {
 
 function cmdStatus(db: Database, x: any) {
   const one = (q: string) => Number((db.query(q).get() as any)?.n ?? 0);
-  const health = healthToday(db);
+  const health = healthToday(db), pool = syncStatus(db);
   const s = { posts: one("SELECT COUNT(*) AS n FROM posts"), sightings: one("SELECT COUNT(*) AS n FROM sightings"),
     trends: one("SELECT COUNT(*) AS n FROM trends"), authors: one("SELECT COUNT(*) AS n FROM authors"),
-    today_posts: postsFirstSeenToday(db), db_bytes: dbBytes(), last_capture: lastCapture(db), health };
+    today_posts: postsFirstSeenToday(db), db_bytes: dbBytes(), last_capture: lastCapture(db), health, sync: pool };
   if (x.flags.json) return console.log(JSON.stringify(s));
   console.log(`posts=${s.posts} sightings=${s.sightings} trends=${s.trends} authors=${s.authors} today=${s.today_posts}`);
   console.log(`db=${(s.db_bytes / 1024 / 1024).toFixed(2)}MB path=${dbPath()}`);
   console.log(`last=${stamp(s.last_capture)}`);
+  if (!pool.configured) console.log("sync off");
+  else {
+    const notes = [pool.update_needed ? "update-needed" : "", pool.error ? `error=${oneLine(pool.error, 80)}` : ""].filter(Boolean);
+    console.log(`sync pending=${pool.pending} last_push=${stamp(pool.last_push)} last_pull=${stamp(pool.last_pull)}${notes.length ? ` ${notes.join(" ")}` : ""}`);
+  }
   if (!health.length) return console.log("health none");
   console.log("health");
   for (const h of health) console.log(`${h.surface} drawn=${h.drawn} saved=${h.saved} skipped=${h.skipped} failed=${h.failed}`);
@@ -816,8 +897,10 @@ function panelPayload(db: Database) {
     trends: trendSummary(db, 86400, 10),
     recent: db.query(`SELECT s.post_id, s.seen_at, s.surface, s.context, s.on_screen, s.likes, p.author, p.text
        FROM sightings s LEFT JOIN posts p ON p.id = s.post_id
+       WHERE COALESCE(s.mine, 1) = 1
        ORDER BY s.seen_at DESC, s.rowid DESC LIMIT 10`).all() as any[],
     health: healthToday(db),
+    sync: syncStatus(db),
   };
 }
 
@@ -839,7 +922,7 @@ function totals(db: Database) {
 
 function panelBase(db: Database) {
   const failed = Number((db.query("SELECT COALESCE(SUM(failed), 0) AS n FROM health WHERE day = ?").get(dayString()) as any)?.n ?? 0);
-  return { ok: true, last_capture: lastCapture(db), failed_today: failed };
+  return { ok: true, last_capture: lastCapture(db), failed_today: failed, sync: syncStatus(db) };
 }
 
 function overviewPayload(db: Database) {
@@ -939,6 +1022,7 @@ function capturePayload(db: Database) {
   return { ...panelBase(db), db_bytes: dbBytes(), totals: totals(db), health: healthToday(db),
     recent: db.query(`SELECT s.post_id, s.seen_at, s.surface, s.on_screen, p.author, p.text
        FROM sightings s LEFT JOIN posts p ON p.id = s.post_id
+       WHERE COALESCE(s.mine, 1) = 1
        ORDER BY s.seen_at DESC, s.rowid DESC LIMIT 15`).all() as any[] };
 }
 
@@ -964,6 +1048,31 @@ function handleMessage(msg: any): any {
   }
 }
 
+// The program to run a background sync with: this source file through Bun, or the compiled
+// program itself. A program is launched by Chrome, so it has no arguments to inherit.
+function syncCommand(): string[] {
+  const self = String(Bun.main ?? "");
+  return /\.(ts|tsx|js|mjs|cjs)$/.test(self)
+    ? [process.execPath, self, "sync", "--quiet"]
+    : [process.execPath, "sync", "--quiet"];
+}
+
+// Runs after the reply is written, and never delays or changes it. With no config.json nothing
+// happens at all. The child is detached, so the host may exit at once.
+function startBackgroundSync() {
+  try {
+    if (!readConfig()) return;
+    const db = openDb();
+    let due = false;
+    try { due = syncDue(db); } finally { db.close(); }
+    if (!due) return;
+    const [cmd, ...args] = syncCommand();
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => {});
+    child.unref();
+  } catch { /* a capture or a query is never affected by sync */ }
+}
+
 async function hostMain() {
   let reply: any;
   try {
@@ -972,6 +1081,7 @@ async function hostMain() {
     reply = { ok: false, error: String(e?.message ?? e) };
   }
   await Bun.write(Bun.stdout, encodeFrame(reply));
+  startBackgroundSync();
   process.exit(0);
 }
 
@@ -1000,15 +1110,41 @@ const COMMANDS: Record<string, (db: Database, x: any) => void> = {
   today: cmdToday, top: cmdTop, search: cmdSearch, topics: cmdTopics, author: cmdAuthor,
   thread: cmdThread, trends: cmdTrends, sql: cmdSql, status: cmdStatus, schema: cmdSchema, prune: cmdPrune,
 };
+// Read commands start the same detached sync the host starts, after printing their output. They
+// never wait on it, and with no config.json nothing happens at all.
+const SYNC_AFTER = new Set(["today", "top", "search", "topics", "author", "thread", "trends"]);
 
-function main() {
+const USAGE = "usage: xport today|top|search|topics|author|thread|trends|sql|status|schema|prune"
+  + "|sync|connect|disconnect|serve|admin [--json]";
+
+async function main() {
   const first = process.argv[2] ?? "";
   if (first === "host" || first.startsWith("chrome-extension://")) return void hostMain();
 
   const x = parseArgs(process.argv.slice(2));
   const cmd = x.pos.shift() ?? "";
-  if (!cmd || cmd === "help") {
-    return console.log("usage: xport today|top|search|topics|author|thread|trends|sql|status|schema|prune");
+  if (x.flags.version || cmd === "version") return console.log(VERSION);
+  if (!cmd || cmd === "help") return console.log(USAGE);
+  // The pool server and its admin keep their own database, so they never open the capture one.
+  if (cmd === "serve" || cmd === "admin") {
+    const server = await import("./server.ts");
+    if (cmd === "serve") return void (await server.cmdServe(x));
+    return void server.cmdAdmin(x);
+  }
+  if (cmd === "disconnect") {
+    const db = openDb();
+    try { cmdDisconnect(db); } finally { db.close(); }
+    return;
+  }
+  if (cmd === "connect" || cmd === "sync") {
+    const db = openDb();
+    try {
+      if (cmd === "connect") await cmdConnect(db, x);
+      else await cmdSync(db, x);
+    } finally {
+      db.close();
+    }
+    return;
   }
   const fn = COMMANDS[cmd];
   if (!fn) throw new Error(`unknown command: ${cmd} (try: xport help)`);
@@ -1018,11 +1154,15 @@ function main() {
   } finally {
     db.close();
   }
+  // After the output, never before it and never waited on.
+  if (SYNC_AFTER.has(cmd)) startBackgroundSync();
 }
 
-try {
-  main();
-} catch (e: any) {
-  console.error(`xport: ${String(e?.message ?? e)}`);
-  process.exit(1);
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (e: any) {
+    console.error(`xport: ${String(e?.message ?? e)}`);
+    process.exit(1);
+  }
 }

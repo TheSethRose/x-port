@@ -1,5 +1,9 @@
 // X-Port side panel. A read-only view of the local database, one host query per tab.
 
+import './parse.js';
+
+const P = globalThis.XPortParse;
+
 const $ = (id) => document.getElementById(id);
 
 const PAGE = 25;
@@ -29,6 +33,7 @@ const state = {
   q: '',
   last: {},
   lastCapture: null,
+  sync: null,
   error: null
 };
 
@@ -236,6 +241,7 @@ function renderStatus() {
     dot.dataset.tone = 'error';
     $('status').textContent = 'Not connected';
     $('status-meta').textContent = '';
+    renderSync(null);
     return;
   }
   const last = num(state.lastCapture);
@@ -243,6 +249,15 @@ function renderStatus() {
   dot.dataset.tone = fresh ? 'ok' : 'idle';
   $('status').textContent = fresh ? 'Saving' : 'Idle';
   $('status-meta').textContent = last === null ? 'Nothing saved yet' : 'Last saved ' + fmtAgo(last) + ' ago';
+  renderSync(state.sync);
+}
+
+// The pool sync state, in a few words, or nothing when sync is off or unset.
+function renderSync(sync) {
+  const node = $('sync');
+  const s = P ? P.syncStatus(sync) : null;
+  node.hidden = !s;
+  node.textContent = s ? (s.at === null ? s.text : s.text + ' ' + fmtAgo(s.at) + ' ago') : '';
 }
 
 function renderFailBadge(count) {
@@ -911,6 +926,7 @@ async function load(showBusy) {
     if (mine !== seq) return;
     if (!reply || reply.ok !== true) throw new Error((reply && reply.error) || 'Host not installed. Run install.sh.');
     state.lastCapture = reply.last_capture;
+    state.sync = reply.sync || null;
     renderFailBadge(reply.failed_today);
     showError(null);
     // Skip the redraw when nothing changed, so open rows and hover states stay put.

@@ -168,3 +168,54 @@ test('rankingContext needs the window and the metric', () => {
   expect(P.rankingContext(null, 'likes', 'USA')).toBe(null);
   expect(P.rankingContext('24h', null, 'USA')).toBe(null);
 });
+
+test('lockFlags treats a lock outside the author block as a protected quote', () => {
+  // own locks, then every lock drawn in the article.
+  expect(P.lockFlags(0, 0)).toEqual({ protected: 0, quote_protected: 0 });
+  expect(P.lockFlags(1, 1)).toEqual({ protected: 1, quote_protected: 0 });
+  expect(P.lockFlags(0, 1)).toEqual({ protected: 0, quote_protected: 1 });
+  expect(P.lockFlags(1, 2)).toEqual({ protected: 1, quote_protected: 1 });
+  // Nothing findable counts as unknown, which must fail safe: any lock anywhere is protected.
+  expect(P.lockFlags(null, 1)).toEqual({ protected: 0, quote_protected: 1 });
+  expect(P.lockFlags(undefined, undefined)).toEqual({ protected: 0, quote_protected: 0 });
+});
+
+test('pickPostText never takes a quoted text block as the post\'s own', () => {
+  // One block, drawn after the quoted post's name block: the post has no text of its own.
+  expect(P.pickPostText([false])).toEqual({ own: -1, quote: 0 });
+  expect(P.pickPostText([true])).toEqual({ own: 0, quote: -1 });
+  expect(P.pickPostText([true, false])).toEqual({ own: 0, quote: 1 });
+  expect(P.pickPostText([false, false])).toEqual({ own: -1, quote: 0 });
+  expect(P.pickPostText([true, true])).toEqual({ own: 0, quote: -1 });
+  expect(P.pickPostText([])).toEqual({ own: -1, quote: -1 });
+  expect(P.pickPostText(null)).toEqual({ own: -1, quote: -1 });
+});
+
+test('syncStatus shows nothing when sync is off or missing', () => {
+  expect(P.syncStatus(undefined)).toBe(null);
+  expect(P.syncStatus(null)).toBe(null);
+  expect(P.syncStatus({})).toBe(null);
+  expect(P.syncStatus({ configured: false, pending: 4, update_needed: true })).toBe(null);
+  expect(P.syncStatus('synced')).toBe(null);
+});
+
+test('syncStatus asks for an update first', () => {
+  expect(P.syncStatus({ configured: true, update_needed: true, pending: 9, last_pull: 1700000000 })).toEqual({
+    text: 'Update needed',
+    at: null
+  });
+});
+
+test('syncStatus counts the rows waiting to upload', () => {
+  expect(P.syncStatus({ configured: true, pending: 3 })).toEqual({ text: '3 to upload', at: null });
+  expect(P.syncStatus({ configured: true, pending: '4', last_pull: 1700000000 }).text).toBe('4 to upload');
+  expect(P.syncStatus({ configured: true, pending: 0 })).toEqual({ text: 'Synced', at: null });
+});
+
+test('syncStatus is synced when nothing is pending', () => {
+  expect(P.syncStatus({ configured: true, pending: 0, last_pull: 1700000000 })).toEqual({
+    text: 'Synced',
+    at: 1700000000
+  });
+  expect(P.syncStatus({ configured: true, last_pull: null }).at).toBe(null);
+});

@@ -17,11 +17,21 @@
   var SEEN_TTL_MS = 30 * 60 * 1000;
   var SEEN_MAX = 8000;
 
+  // Every ingest carries the extension version. The host uses it to decide which rows may sync.
+  var VERSION = (function () {
+    try {
+      return chrome.runtime.getManifest().version;
+    } catch (e) {
+      return null;
+    }
+  })();
+
   var SEL = {
     tweet: 'article[data-testid="tweet"]',
     text: '[data-testid="tweetText"]',
     userName: '[data-testid="User-Name"]',
     verified: '[data-testid="icon-verified"]',
+    lock: '[data-testid="icon-lock"]',
     cut: '[data-testid="tweet-text-show-more-link"]',
     photo: '[data-testid="tweetPhoto"]',
     video: '[data-testid="videoPlayer"]',
@@ -178,10 +188,6 @@
     return out;
   }
 
-  function nameParts(article) {
-    return namePartsOf(article.querySelector(SEL.userName));
-  }
-
   function countsOf(article) {
     var groups = article.querySelectorAll(SEL.group);
     for (var i = 0; i < groups.length; i++) {
@@ -261,20 +267,16 @@
     return res;
   }
 
-  function quoteAuthorOf(quoteEl, article) {
-    var node = quoteEl;
-    for (var d = 0; d < 8; d++) {
-      if (!node || node === article) break;
-      var names = node.querySelectorAll(SEL.userName);
-      if (names.length === 1) {
-        var parts = namePartsOf(names[0]);
-        if (parts.handle) return parts.handle;
-      } else if (names.length > 1) {
-        break;
-      }
-      node = node.parentElement;
-    }
-    return null;
+  // The quoted post's card is drawn after the post's own text, so its name block comes second.
+  // Only that position is needed: no lock flag depends on finding the quote's block.
+  function namesInOrder(article) {
+    return article.querySelectorAll(SEL.userName);
+  }
+
+  // True when `a` is drawn before `b`.
+  function drawnBefore(a, b) {
+    var following = typeof Node !== 'undefined' && Node.DOCUMENT_POSITION_FOLLOWING ? Node.DOCUMENT_POSITION_FOLLOWING : 4;
+    return (b.compareDocumentPosition(a) & following) !== 0;
   }
 
   function socialContextOf(article) {
@@ -307,9 +309,23 @@
       if (!id) return {};
 
       var texts = article.querySelectorAll(SEL.text);
-      var mainText = texts[0] || null;
-      var quoteText = texts[1] || null;
-      var names = nameParts(article);
+      // The post's own name block is drawn first; the quoted post's is second.
+      var nameBlocks = namesInOrder(article);
+      var ownName = nameBlocks[0] || null;
+      var quoteName = nameBlocks[1] || null;
+      // A text block after the quoted post's name block belongs to the quote, never to the post.
+      // A post with no text of its own therefore has none, even when the quote supplies the only one.
+      var split = quoteName
+        ? P.pickPostText(Array.prototype.map.call(texts, function (el) { return drawnBefore(el, quoteName); }))
+        : { own: texts.length ? 0 : -1, quote: texts.length > 1 ? 1 : -1 };
+      var mainText = split.own >= 0 ? texts[split.own] : null;
+      var quoteText = split.quote >= 0 ? texts[split.quote] : null;
+      var hasQuoteText = quoteText !== null;
+      // A lock in the post's own name block protects the post. A lock anywhere else protects the
+      // quoted post, and its words must not upload either.
+      var locks = P.lockFlags(ownName ? ownName.querySelectorAll(SEL.lock).length : 0,
+        article.querySelectorAll(SEL.lock).length);
+      var names = namePartsOf(ownName);
       var counts = countsOf(article);
       var reply = replyMeta(article);
 
@@ -320,14 +336,14 @@
         if (!isNaN(ms)) created = Math.floor(ms / 1000);
       }
 
-      var hasQuoteText = quoteText !== null;
-
       return {
         post: {
           id: id,
           author: names.handle,
           author_name: names.name,
           verified: names.verified,
+          protected: locks.protected,
+          quote_protected: locks.quote_protected,
           text: mainText ? textOf(mainText).trim() || null : null,
           text_cut: article.querySelector(SEL.cut) ? 1 : 0,
           lang: mainText ? mainText.getAttribute('lang') : null,
@@ -335,7 +351,7 @@
           kind: null,
           thread_id: null,
           reply_to: reply.replyTo,
-          quote_author: hasQuoteText ? quoteAuthorOf(quoteText, article) : null,
+          quote_author: quoteName ? namePartsOf(quoteName).handle : null,
           quote_text: hasQuoteText ? textOf(quoteText).trim() || null : null,
           links: linkHosts(mainText || article),
           media: mediaOf(article),
@@ -380,6 +396,7 @@
       author: p.author,
       author_name: p.author_name,
       verified: p.verified,
+      protected: p.protected,
       text: p.text,
       text_cut: p.text_cut,
       lang: p.lang,
@@ -389,6 +406,7 @@
       reply_to: p.reply_to,
       quote_author: p.quote_author,
       quote_text: p.quote_text,
+      quote_protected: p.quote_protected,
       links: p.links,
       media: p.media,
       bookmarked: p.bookmarked,
@@ -509,6 +527,7 @@
       handle: info.context,
       name: name,
       verified: header.querySelector(SEL.verified) ? 1 : 0,
+      protected: header.querySelector(SEL.lock) ? 1 : 0,
       followers: linkCount(['/followers', '/verified_followers']),
       following: linkCount(['/following']),
       bio: bio || null
@@ -641,7 +660,7 @@
     health = {};
 
     if (!posts.length && !trends.length && !authors.length && !rows.length) return;
-    send({ type: 'ingest', posts: posts, trends: trends, authors: authors, health: rows });
+    send({ type: 'ingest', v: VERSION, posts: posts, trends: trends, authors: authors, health: rows });
   }
 
   // ---- entry --------------------------------------------------------------
