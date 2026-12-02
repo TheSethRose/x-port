@@ -65,18 +65,8 @@ A repo checkout needs Bun 1.4 or newer.
 | `xport connect` | Joins the pool. Asks for your token at a hidden prompt |
 | `xport disconnect` | Leaves the pool and forgets the token |
 | `xport sync` | Pushes this machine's captures and pulls the pool now |
-| `xport serve` | Runs the pool server on this machine |
-| `xport admin <cmd>` | Server side: add a user and print its token once, list users, set the oldest accepted client |
 
 Shared filters: `--since 24h\|7d`, `--limit`, `--surface`, `--author`, `--lang`, `--kind`, `--min-likes`. Add `--json` for JSON.
-
-## Adding a contributor
-
-On the machine that runs the pool server:
-
-1. `xport admin add-user "Name"` prints a token once. Send it to that person privately.
-2. `xport admin users` lists everyone and when they last sent data.
-3. `xport admin ban <id>` turns a token off. `xport admin unban <id>` turns it back on.
 
 ## Database
 

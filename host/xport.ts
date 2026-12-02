@@ -1115,7 +1115,7 @@ const COMMANDS: Record<string, (db: Database, x: any) => void> = {
 const SYNC_AFTER = new Set(["today", "top", "search", "topics", "author", "thread", "trends"]);
 
 const USAGE = "usage: xport today|top|search|topics|author|thread|trends|sql|status|schema|prune"
-  + "|sync|connect|disconnect|serve|admin [--json]\n"
+  + "|sync|connect|disconnect [--json]\n"
   + `  xport connect [url]   url defaults to ${DEFAULT_SERVER}; the token is typed at a hidden prompt or piped in`;
 
 async function main() {
