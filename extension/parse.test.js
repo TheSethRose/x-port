@@ -219,3 +219,28 @@ test('syncStatus is synced when nothing is pending', () => {
   });
   expect(P.syncStatus({ configured: true, last_pull: null }).at).toBe(null);
 });
+
+test('captureState is none when there is no X tab to check', () => {
+  expect(P.captureState(undefined, { ok: true })).toBe('none');
+  expect(P.captureState(null, { ok: true })).toBe('none');
+  expect(P.captureState({}, { ok: true })).toBe('none');
+  expect(P.captureState({ status: 'complete' }, { ok: true })).toBe('none');
+  // Another site's tab, or a tab whose URL the panel cannot read.
+  expect(P.captureState({ url: 'https://example.com/', status: 'complete' }, { ok: true })).toBe('none');
+  expect(P.captureState({ url: 'chrome://newtab/', status: 'complete' }, { ok: true })).toBe('none');
+  // X itself draws its page over a while, so a loading tab is not judged.
+  expect(P.captureState({ url: 'https://x.com/home', status: 'loading' }, { ok: true })).toBe('none');
+});
+
+test('captureState is ok when the page answers the ping', () => {
+  expect(P.captureState({ url: 'https://x.com/home', status: 'complete' }, { ok: true })).toBe('ok');
+  expect(P.captureState({ url: 'https://x.com/ana/status/1', status: 'complete' }, { ok: true, v: '1.1.0' })).toBe('ok');
+});
+
+test('captureState is stale on an X tab that does not answer', () => {
+  expect(P.captureState({ url: 'https://x.com/home', status: 'complete' }, undefined)).toBe('stale');
+  expect(P.captureState({ url: 'https://x.com/home', status: 'complete' }, null)).toBe('stale');
+  expect(P.captureState({ url: 'https://x.com/home', status: 'complete' }, { ok: false })).toBe('stale');
+  // A DM page runs the script too, so it must answer as well.
+  expect(P.captureState({ url: 'https://x.com/messages', status: 'complete' }, {})).toBe('stale');
+});

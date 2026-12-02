@@ -322,6 +322,18 @@
     return { text: 'Synced', at: last };
   }
 
+  // What the side panel shows for the X tab in its window, from the tab's own state and the reply
+  // to its ping. 'none' when there is nothing to judge, 'ok' when the tab answers, 'stale' when an
+  // x.com tab is loaded but its content script is gone (the extension was reloaded or updated).
+  function captureState(tab, pong) {
+    if (!tab) return 'none';
+    var url = tab.url;
+    if (typeof url !== 'string' || url.indexOf('https://x.com/') !== 0) return 'none';
+    if (tab.status !== 'complete') return 'none';
+    if (pong && pong.ok) return 'ok';
+    return 'stale';
+  }
+
   var api = {
     parseAbbrevNumber: parseAbbrevNumber,
     parseCounts: parseCounts,
@@ -334,7 +346,8 @@
     rankingContext: rankingContext,
     lockFlags: lockFlags,
     pickPostText: pickPostText,
-    syncStatus: syncStatus
+    syncStatus: syncStatus,
+    captureState: captureState
   };
 
   root.XPortParse = api;

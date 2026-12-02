@@ -34,6 +34,9 @@ const state = {
   last: {},
   lastCapture: null,
   sync: null,
+  // 'none' when the panel's X tab cannot be judged, 'ok' when its script answers, 'stale' when not.
+  capture: 'none',
+  captureTab: null,
   error: null
 };
 
@@ -237,11 +240,21 @@ function showError(message) {
 
 function renderStatus() {
   const dot = $('dot');
+  const stale = !state.error && state.capture === 'stale';
+  $('refresh-tab').hidden = !stale;
+  $('status-meta').hidden = stale;
   if (state.error) {
     dot.dataset.tone = 'error';
     $('status').textContent = 'Not connected';
     $('status-meta').textContent = '';
     renderSync(null);
+    return;
+  }
+  if (stale) {
+    dot.dataset.tone = 'warn';
+    $('status').textContent = 'Not saving';
+    $('status-meta').textContent = '';
+    renderSync(state.sync);
     return;
   }
   const last = num(state.lastCapture);
@@ -258,6 +271,44 @@ function renderSync(sync) {
   const s = P ? P.syncStatus(sync) : null;
   node.hidden = !s;
   node.textContent = s ? (s.at === null ? s.text : s.text + ' ' + fmtAgo(s.at) + ' ago') : '';
+}
+
+// ---- capture check -------------------------------------------------------
+
+// Pings the content script of an X tab. A rejected promise, or no answer, means the tab's script is
+// gone: it died when the extension was reloaded, so the tab saves nothing until it is refreshed.
+function pingTab(tab) {
+  try {
+    return chrome.tabs.sendMessage(tab.id, { type: 'xport-ping' }).catch(() => null);
+  } catch (e) {
+    return Promise.resolve(null);
+  }
+}
+
+let checkSeq = 0;
+
+// Judges the active X tab of the panel's own window. Only the newest check applies.
+async function checkCapture() {
+  const mine = ++checkSeq;
+  let tab = null;
+  let capture = 'none';
+  try {
+    const win = await chrome.windows.getCurrent();
+    [tab] = await chrome.tabs.query({ active: true, windowId: win && win.id });
+    capture = P.captureState(tab, tab ? await pingTab(tab) : null);
+    // The script loads at document_idle, so a tab still starting its script gets one more try.
+    if (capture === 'stale') {
+      await new Promise((done) => setTimeout(done, 1500));
+      if (mine !== checkSeq) return;
+      capture = P.captureState(tab, await pingTab(tab));
+    }
+  } catch (e) {
+    capture = 'none';
+  }
+  if (mine !== checkSeq) return;
+  state.capture = capture;
+  state.captureTab = capture === 'stale' ? tab.id : null;
+  renderStatus();
 }
 
 function renderFailBadge(count) {
@@ -1104,6 +1155,21 @@ bindSearch('tq', (q) => {
 
 $('refresh').addEventListener('click', () => load(true));
 
+// Only the panel's X tab is reloaded, and only when this button is clicked.
+$('refresh-tab').addEventListener('click', () => {
+  const id = state.captureTab;
+  if (id === null) return;
+  try {
+    Promise.resolve(chrome.tabs.reload(id)).catch(() => {});
+  } catch (e) {}
+});
+
+// A new active tab, a navigation, or a reload each get the same check.
+chrome.tabs.onActivated.addListener(() => checkCapture());
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo && changeInfo.status === 'complete') checkCapture();
+});
+
 $('pv-acts').appendChild(Object.assign(openLink(''), { id: 'pv-open' }));
 $('pv-acts').appendChild(Object.assign(copyButton(() => state.postText || ''), { id: 'pv-copy' }));
 $('pv-back').addEventListener('click', closePost);
@@ -1148,6 +1214,7 @@ let tick = 0;
 setInterval(() => {
   tick += 1;
   renderStatus();
+  checkCapture();
   if (state.post || state.tab === 'today' || state.tab === 'capture' || tick % 3 === 0) load(false);
 }, 10000);
 
@@ -1187,6 +1254,7 @@ async function start() {
   syncRising();
   syncPosts();
   renderStatus();
+  checkCapture();
   load(true);
 }
 

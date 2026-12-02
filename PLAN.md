@@ -29,6 +29,8 @@ The extension never breaks these.
 6. No local web server or open port.
 7. Runs on `x.com` only. DMs are never read.
 
+The side panel may reload the X tab, only when the user clicks "Refresh tab".
+
 All UI lives in Chrome's side panel and the toolbar icon. Both sit outside the page.
 
 ## What gets captured

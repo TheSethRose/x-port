@@ -28,7 +28,7 @@ You need a Chromium browser (Chrome, Edge, Brave, Arc or Vivaldi). To share with
 4. Load the extension. Open `chrome://extensions`, turn on "Developer mode", click "Load unpacked" and pick the folder the installer printed.
 5. Check it. Open x.com and scroll for a minute. Then open a new terminal and run `xport status`. The post count should be above zero. A `sync` line shows once you are connected.
 
-To update, download the new zip, run the installer again and click the reload arrow on the X-Port card at `chrome://extensions`.
+To update, download the new zip, run the installer again and click the reload arrow on the X-Port card at `chrome://extensions`. Then refresh any open X tabs. The panel shows "Not saving" on a tab that still needs it.
 
 To join the pool later run `xport connect`. To leave it run `xport disconnect`. Your own captures stay on your machine either way.
 

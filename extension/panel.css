@@ -1177,6 +1177,11 @@ ui-segmented-control.mini ui-segmented-control-item {
   background: var(--red);
 }
 
+/* An x.com tab whose content script is gone: it is loaded but nothing is being saved. */
+.dot[data-tone="warn"] {
+  background: var(--yellow);
+}
+
 .status-text {
   font-weight: 600;
   white-space: nowrap;
@@ -1198,6 +1203,12 @@ ui-segmented-control.mini ui-segmented-control-item {
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* "Refresh tab" in the status bar: the one action there, shown only when the tab saves nothing. */
+.status-action {
+  flex: none;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

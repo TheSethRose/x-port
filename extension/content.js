@@ -26,6 +26,16 @@
     }
   })();
 
+  // The side panel pings the page to learn whether this tab still has a live script. A tab opened
+  // before the extension was reloaded has none, and nothing there is saved until it is refreshed.
+  // This answers only: no page reads, no page writes. Registered everywhere, DM pages included.
+  try {
+    chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
+      if (!msg || msg.type !== 'xport-ping') return;
+      sendResponse({ ok: true, v: VERSION });
+    });
+  } catch (e) {}
+
   var SEL = {
     tweet: 'article[data-testid="tweet"]',
     text: '[data-testid="tweetText"]',
