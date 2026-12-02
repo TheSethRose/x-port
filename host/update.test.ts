@@ -299,3 +299,10 @@ describe("host and command line", () => {
     expect(readState().off).toBe(false);
   });
 });
+
+// The updater compares releases against VERSION. If it lags the extension, an updated install
+// still reports the old version and is offered the same update forever.
+test("VERSION matches the extension manifest", () => {
+  const manifest = JSON.parse(readFileSync(join(import.meta.dir, "..", "extension", "manifest.json"), "utf8"));
+  expect(VERSION).toBe(manifest.version);
+});
