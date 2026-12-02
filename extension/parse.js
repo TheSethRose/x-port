@@ -285,6 +285,43 @@
     return country ? win + ' · ' + metric + ' · ' + country : win + ' · ' + metric;
   }
 
+  // ---- pool sync ----------------------------------------------------------
+
+  // Where the lock badges sit decides what is private. `own` counts the badges in the post's own
+  // name block; `all` counts every badge drawn in the article. A lock in the author's block makes
+  // the post itself protected. Any other lock belongs to a quoted post, and that post's words
+  // must not upload either, so the whole row is treated as protected.
+  function lockFlags(own, all) {
+    var mine = own > 0 ? 1 : 0;
+    var total = all > 0 ? all : 0;
+    return { protected: mine, quote_protected: total - (mine ? Math.min(own, total) : 0) > 0 ? 1 : 0 };
+  }
+
+  // The text blocks of a post in document order. `beforeQuote` says whether each one is drawn
+  // before the quoted post's name block. The post's own text is the first block before the quote;
+  // a post with no text of its own has none, even when the quote supplies the only block.
+  function pickPostText(beforeQuote) {
+    var out = { own: -1, quote: -1 };
+    if (!beforeQuote || typeof beforeQuote.length !== 'number') return out;
+    for (var i = 0; i < beforeQuote.length; i++) {
+      if (beforeQuote[i]) { if (out.own === -1) out.own = i; }
+      else if (out.quote === -1) out.quote = i;
+    }
+    return out;
+  }
+
+  // The sync part of the status bar, from a host reply's sync object.
+  // {text, at} where at is the last pull time to show after the text, or null for no sync state.
+  function syncStatus(sync) {
+    if (!sync || typeof sync !== 'object' || sync.configured !== true) return null;
+    if (sync.update_needed) return { text: 'Update needed', at: null };
+    var pending = typeof sync.pending === 'number' ? sync.pending : parseAbbrevNumber(sync.pending);
+    if (pending !== null && pending > 0) return { text: pending + ' to upload', at: null };
+    var last = typeof sync.last_pull === 'number' ? sync.last_pull : null;
+    if (last !== null && !isFinite(last)) last = null;
+    return { text: 'Synced', at: last };
+  }
+
   var api = {
     parseAbbrevNumber: parseAbbrevNumber,
     parseCounts: parseCounts,
@@ -294,7 +331,10 @@
     parseTrendLines: parseTrendLines,
     rankingPart: rankingPart,
     oddOneOut: oddOneOut,
-    rankingContext: rankingContext
+    rankingContext: rankingContext,
+    lockFlags: lockFlags,
+    pickPostText: pickPostText,
+    syncStatus: syncStatus
   };
 
   root.XPortParse = api;

@@ -1,9 +1,10 @@
 // X-Port host tests. Every test gets its own XPORT_DB in the OS temp dir.
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { removeTemp } from "./testkit.ts";
 
 const BUN = process.execPath;
 const NOW = Math.floor(Date.now() / 1000);
@@ -13,8 +14,17 @@ const T = Math.max(NOW - 1800, MIDNIGHT + 60);
 const SCRIPT = join(import.meta.dir, "xport.ts");
 
 function tempDb(): string {
-  return join(mkdtempSync(join(tmpdir(), "xport-test-")), "xport.db");
+  const dir = mkdtempSync(join(tmpdir(), "xport-test-"));
+  const db = join(dir, "xport.db");
+  temps.push({ dir, db });
+  return db;
 }
+
+// Nothing here starts a detached sync (no config.json exists), so this only retries a locked file.
+const temps: { dir: string; db: string }[] = [];
+afterEach(async () => {
+  for (const t of temps.splice(0)) await removeTemp(t.dir, t.db);
+});
 
 function frame(obj: any): Uint8Array {
   const body = new TextEncoder().encode(JSON.stringify(obj));
@@ -53,7 +63,7 @@ function cli(dbPath: string, args: string[]) {
 
 function read<T>(dbPath: string, fn: (db: Database) => T): T {
   const db = new Database(dbPath, { readonly: true });
-  try { return fn(db); } finally { db.close(); }
+  try { db.exec("PRAGMA busy_timeout = 5000"); return fn(db); } finally { db.close(); }
 }
 
 const count = (dbPath: string, sql: string, ...p: any[]) =>
@@ -136,6 +146,51 @@ describe("ingest", () => {
     host(db, { type: "ingest", posts: [post({ on_screen: 0, bookmarked: 0, seen_at: T + 3600 })] });
     expect(read(db, (d) => (d.query("SELECT bookmarked FROM posts").get() as any).bookmarked)).toBe(1);
     expect(count(db, "SELECT on_screen AS n FROM sightings")).toBe(1);
+  });
+});
+
+describe("dirty counter", () => {
+  test("every change adds one to dirty", () => {
+    const db = tempDb(), v = "1.1.0";
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 10, seen_at: T })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(1);
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 11, seen_at: T + 600 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(2);
+    host(db, { type: "ingest", v, posts: [post({ id: "a", likes: 12, seen_at: T + 900 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(3);
+    // An old extension changes the row but does not make it download any sooner.
+    host(db, { type: "ingest", posts: [post({ id: "a", likes: 13, seen_at: T + 1200 })] });
+    expect(count(db, "SELECT dirty AS n FROM sightings")).toBe(3);
+
+    host(db, { type: "ingest", v, trends: [{ name: "AI agents", surface: "explore", rank: 1, seen_at: T }] });
+    host(db, { type: "ingest", v, trends: [{ name: "AI agents", surface: "explore", rank: 2, seen_at: T + 600 }] });
+    expect(count(db, "SELECT dirty AS n FROM trends")).toBe(2);
+
+    host(db, { type: "ingest", v, authors: [{ handle: "ann", followers: 1 }] });
+    host(db, { type: "ingest", v, authors: [{ handle: "ann", followers: 2 }] });
+    expect(count(db, "SELECT dirty AS n FROM authors")).toBe(2);
+  });
+
+  test("text and quote fields remember which capture set them", () => {
+    const db = tempDb();
+    const row = () => read(db, (d) => d.query("SELECT text, text_v, quote_author, quote_text, quote_v FROM posts").get() as any);
+    // An old extension, then a versioned one that carries no text of its own.
+    host(db, { type: "ingest", posts: [post({ text: "old words", quote_author: "bo", quote_text: "quoted words" })] });
+    expect(row()).toMatchObject({ text: "old words", text_v: 0, quote_v: 0 });
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: null, quote_author: null, quote_text: null, seen_at: T + 60 })] });
+    expect(row()).toMatchObject({ text: "old words", text_v: 0, quote_v: 0 });
+
+    // A versioned capture with text marks what it set.
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: "new words", quote_author: "bo", quote_text: "quoted words", seen_at: T + 120 })] });
+    expect(row()).toMatchObject({ text: "new words", text_v: 1, quote_v: 1 });
+
+    // An old capture that replaces the text takes the mark away again.
+    host(db, { type: "ingest", posts: [post({ text: "older words", quote_author: "bo", quote_text: "quoted words", seen_at: T + 180 })] });
+    expect(row()).toMatchObject({ text: "older words", text_v: 0 });
+
+    // A cut text never replaces a full one, so it leaves the mark alone.
+    host(db, { type: "ingest", v: "1.1.0", posts: [post({ text: "older", text_cut: 1, quote_author: "bo", quote_text: "quoted words", seen_at: T + 240 })] });
+    expect(row()).toMatchObject({ text: "older words", text_v: 0 });
   });
 });
 

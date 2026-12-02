@@ -217,3 +217,179 @@ Name `x-port`. Lives in the repo at `.agents/skills/x-port/` and is linked into 
 ## Not in v1
 
 Media, my analytics page, LLM calls inside the extension, sync, auto-delete, non-English X interface (count labels are read in English).
+
+## Pool sync
+
+Approved 2026-12-01. Reverses two earlier cuts: "sync" and "a background server". Everything above still holds when no server is set up.
+
+### Decisions
+
+- Many people capture into one pool. Everyone reads the whole pool. Built for 100 people, starting with about 4.
+- Capture stays local first. The extension, native host and local SQLite work as before.
+- Each machine uploads its own captures and pulls down the last 30 days of the pool into the same tables. One merged view. The server keeps the full history.
+- Each person has a token. The server records who sent each row. That is never sent to other people.
+- Windows, Mac and Linux. Prebuilt programs, so contributors do not need Bun.
+- The server runs on one machine behind a Cloudflare Tunnel at a subdomain. Moving it means copying one SQLite file and repointing the tunnel.
+
+### Rule zero
+
+With no `config.json`, no sync code runs and nothing differs from before. A sync failure never fails, delays or changes a capture or a query.
+
+### Versions
+
+The host `VERSION` constant and the `manifest.json` version are both `1.1.0`. `xport --version` prints it.
+
+### Local data
+
+Data folder per system. `XPORT_DB` still overrides the database path. `config.json` sits next to the database file.
+
+| System | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/X-Port` |
+| Windows | `%APPDATA%\X-Port` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/x-port` |
+
+Added by a migration that only adds columns and tables:
+
+```
+posts:     protected INTEGER, quote_protected INTEGER
+sightings: sid TEXT (unique), mine INTEGER, dirty INTEGER
+trends:    tid TEXT (unique), mine INTEGER, dirty INTEGER
+authors:   protected INTEGER, dirty INTEGER
+sync(key TEXT PRIMARY KEY, value TEXT)
+pool_searches(term TEXT PRIMARY KEY, users INTEGER, last_seen INTEGER)
+```
+
+- `sid` and `tid` are random UUIDs made when the row is created.
+- `mine = 1` is a row this machine captured. `mine = 0` came from the pool.
+- `dirty` above 0 means the row still has to upload. It goes up by one on every change. A push clears it only if it still holds the value that was sent.
+- Rows that exist before the migration get `sid` or `tid`, `mine = 1` and `dirty = 0`. They were captured before lock detection, so they never upload.
+- An ingest message carrying `v` of `1.1.0` or newer (the extension version) creates rows with `dirty = 1`. Without `v`, rows get `dirty = 0`.
+- The "latest row" lookups for the 30-minute rule in `ingestPost` and `ingestTrend` match only `mine = 1`. An in-place update sets `dirty = 1` again.
+- The Capture tab's `recent`, `last_capture` and all `health` numbers use this machine's rows only.
+
+### Upload filter
+
+Applied by the client when it builds a push.
+
+Never uploaded:
+
+- Sightings of a post with `protected = 1` or `quote_protected = 1`.
+- A post's text or quote fields when they were last set by a capture without `v`.
+- Sightings with surface `community`.
+- Authors with `protected = 1`.
+- The fields `bookmarked` and `reposted_by`.
+
+Rewritten:
+
+- Surface `bookmarks` or `likes` becomes `other` with a null context.
+- Context is kept only for `search`, `top_posts`, `explore`, and `home` when the tab is "For you" or "Following" (any letter case). Every other context becomes null.
+
+### Wire protocol
+
+The base URL defaults to `https://pool.seth-rose.dev`, saved into `config.json` by `xport connect`. HTTPS is required unless the host is `127.0.0.1` or `localhost`. Every request sends `Authorization: Bearer <token>` and `X-Xport-Version: <host version>`. Bodies are JSON. Every reply carries `min_version`.
+
+`GET /v1/ping` returns `{ok:true, user:"<name>", min_version}`.
+
+`POST /v1/push`
+
+```
+{ sightings: [{ sid, seen_at, surface, context, on_screen, replies, reposts, likes, bookmarks, views,
+                post: { id, author, author_name, verified, text, text_cut, lang, created_at, kind, thread_id,
+                        reply_to, quote_author, quote_text, links, media } }],
+  trends:  [{ tid, seen_at, surface, rank, name, category, detail }],
+  authors: [{ handle, name, verified, followers, following, bio, updated_at }],
+  health:  [{ day, surface, drawn, saved, skipped, failed }] }
+```
+
+Reply: `{ok:true, accepted:{sightings:n, trends:n, authors:n}, rejected:[{id, reason}], min_version}`.
+
+- Limits per request: 200 sightings, 200 trends, 50 authors, 1 MB body. The client sends several requests when it has more.
+- The server saves by `(user, sid)` and `(user, tid)`, so a repeated push changes nothing.
+- The client clears `dirty` for accepted and for rejected rows. A rejected row is never retried.
+- `health` holds the client's rows for the last 2 local days on every push. The server replaces by `(user, day, surface)`.
+
+`GET /v1/pull?after=<seq>&limit=<n, at most 2000>`
+
+```
+{ ok:true, next:<seq>, more:<bool>,
+  posts:     [{ ...the post fields above, first_seen, last_seen, replies, reposts, likes, bookmarks, views }],
+  sightings: [{ sid, post_id, seen_at, surface, context, on_screen, replies, reposts, likes, bookmarks, views }],
+  trends:    [{ tid, seen_at, surface, rank, name, category, detail }],
+  authors:   [{ handle, name, verified, followers, following, bio, updated_at }],
+  searches:  [{ term, users, last_seen }],
+  min_version }
+```
+
+- Rows are those with `seq` greater than `after`. `next` is chosen so the reply holds at most `limit` rows across the four tables. The client stores `next` and repeats while `more` is true.
+- `sightings` and `trends` never include the caller's own rows. No reply carries a user ID.
+- A sighting with surface `search` is sent with a null context.
+- `searches` is sent only when `more` is false. It is the full list and replaces `pool_searches`.
+- Rows last seen more than 30 days ago are never sent.
+- The client stops a pull that sends more than `limit` rows, more than 16 MB, a `next` that does not move forward, or more than 200 pages in one run.
+- The server gzips the reply when the client accepts it.
+
+Errors use `{ok:false, error, min_version}`: 400 bad request, 401 bad token, 403 banned, 413 too large, 426 client too old, 429 rate limited (with `retry_after` seconds).
+
+Applying a pull on the client:
+
+- Posts follow the same field rules as ingest. A cut text never replaces a full one.
+- Counts come from the pulled row when its `last_seen` is not older than the local one. `first_seen` is the smaller value and `last_seen` the larger.
+- A pull never changes `bookmarked`, `protected` or `quote_protected`.
+- A pull never changes a row with `mine = 1`. It never changes the text, quote or author fields of a post this machine captured itself.
+- Sightings and trends are saved by `sid` and `tid` with `mine = 0` and `dirty = 0`.
+
+### Server
+
+`xport serve [--socket <path> | --port <n>] [--db <path>]`
+
+- Default is a Unix socket `xport.sock` in the data folder with owner-only access. No port opens. `--port` binds `127.0.0.1` only.
+- The server database defaults to `server.db` in the data folder. It is separate from the local capture database.
+- `xport admin add-user <name>` prints a new token once: 32 random bytes as base64url. Only its SHA-256 hash is stored.
+- `xport admin users` lists ID, name, status, created, last push and sighting count.
+- `xport admin min-version <v>` sets the oldest client version the server accepts.
+
+Tables: `users(id, name, token_hash, created_at, status)`, `posts` (the post fields plus `text_by`, `seq`), `sightings` (primary key `(user_id, sid)`, plus `received_at`, `seq`), `trends` (primary key `(user_id, tid)`, plus `seq`), `authors` (plus `updated_by`, `seq`), `health` (primary key `(user_id, day, surface)`, plus `client_version`), `meta(key, value)`.
+
+Rules:
+
+- `received_at` is the server's clock. `seen_at` is clamped between `created_at` and `received_at`.
+- A post ID is digits only, at most 20 characters. For IDs of 10^13 or more, the creation time is `((id >> 22) + 1288834974657) / 1000`. A `created_at` more than 2 seconds away from that rejects the row. A missing `created_at` is filled in from the ID.
+- Size caps: `text` and `quote_text` 30,000 characters, other strings 300, counts are whole numbers from 0 to 10^11. A row over a cap is rejected.
+- Post text follows the local rule. `text_by` is the user whose upload set the current text.
+- Post counts are those of the sighting with the newest `received_at`. `first_seen` is the smallest `seen_at` and `last_seen` the largest.
+- At most 60 requests a minute per user, counted in memory.
+- A user whose status is not `active` gets 403.
+- Surfaces `community`, `bookmarks` and `likes` are rejected. A context outside the allowed list in "Upload filter" is saved as null.
+- A post's `author` and `created_at` never change once set.
+- Daily cap per user: 20,000 sightings, 5,000 trends, 2,000 authors. Past that the request gets 429.
+- Every added or changed row gets the next `seq` from one counter.
+- A search context is stored and never sent on a sighting. `searches` is the search contexts (trailing ` [latest]` removed, lower case, trimmed) that 3 or more active users ran in the last 7 days.
+
+### Sync client
+
+- `xport connect [url]` reads the token from stdin (hidden when typed), pings the server, then writes `config.json` with owner-only access: `{server, token}`. A missing `url` means the default `https://pool.seth-rose.dev`. `xport disconnect` deletes it. Neither runs while a sync holds the lease.
+- `xport sync` pushes then pulls once, now. `--quiet` prints nothing.
+- After the host has written its reply to an ingest or query message, it starts a detached `xport sync --quiet` when `config.json` exists and a step is due. A push is due 60 seconds after the last one when dirty rows exist. A pull is due 300 seconds after the last one.
+- `today`, `top`, `search`, `topics`, `author`, `thread` and `trends` start the same detached sync when a step is due. They never wait on it and read local data only.
+- One sync at a time: `sync.lock_until` is a 120 second lease.
+- A failure sets `sync.next_try` to 300 seconds ahead and stores `sync.error`. Nothing retries before then.
+- A 426 sets `sync.update_needed`. A 401 or 403 sets `sync.blocked` and stops sync until `xport connect` runs again.
+- Requests time out after 10 seconds.
+- After a pull finishes, pool sightings and trends older than 30 days are deleted. So are posts with no sightings left and a `last_seen` older than 30 days.
+- `xport today` lists this machine's searches and the `pool_searches` terms.
+- `xport status` and every panel query reply gain `sync: {configured, last_push, last_pull, pending, error, update_needed}`. `pending` is the count of dirty sightings.
+
+### Extension
+
+- A lock icon (`[data-testid="icon-lock"]`) in a post's name block sets `protected: 1`. A lock icon anywhere else inside the post sets `quote_protected: 1`. In a profile header it sets `protected: 1` on the author.
+- Every ingest message carries `v`, the manifest version.
+- The status bar shows sync state from the `sync` object: synced and when, waiting to upload, or "Update needed". It shows nothing new when `sync.configured` is false or `sync` is missing.
+
+### Distribution
+
+- `install.sh` covers Mac and Linux. `install.ps1` covers Windows, started by `install.cmd`.
+- Each installer works in two layouts. In a repo checkout it runs the host through Bun, as before. In a release folder it uses the `xport` program next to it.
+- Each registers the native host for every Chromium browser found, then asks only for a pool token and runs `xport connect`, which uses the built-in server.
+- A release is one zip per system: `extension/`, the `xport` program and the installer.
+- CI runs the tests on Windows, Mac and Linux. A version tag builds the zips with `bun build --compile` and attaches them to a GitHub Release.

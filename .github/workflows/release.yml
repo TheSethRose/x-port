@@ -1,0 +1,108 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Test host
+        run: bun test host
+      - name: Test extension
+        run: bun test extension
+      - name: Test record writer
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 -m unittest discover -s tests
+
+  check-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the extension version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(python3 -c "import json;print(json.load(open('extension/manifest.json'))['version'])")
+          echo "tag=$tag manifest=$version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::tag $tag does not match extension/manifest.json version $version"
+            exit 1
+          fi
+
+  build:
+    needs: [test, check-version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: bun-darwin-arm64
+            program: xport
+            installers: install.sh
+            zip: xport-mac-arm64.zip
+          - os: macos-latest
+            target: bun-darwin-x64
+            program: xport
+            installers: install.sh
+            zip: xport-mac-x64.zip
+          - os: ubuntu-latest
+            target: bun-linux-x64
+            program: xport
+            installers: install.sh
+            zip: xport-linux-x64.zip
+          - os: windows-latest
+            target: bun-windows-x64
+            program: xport.exe
+            installers: install.ps1 install.cmd
+            zip: xport-windows-x64.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Build
+        run: bun build --compile --minify --target=${{ matrix.target }} host/xport.ts --outfile ${{ matrix.program }}
+      - name: Package (Mac and Linux)
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf stage "${{ matrix.zip }}"
+          mkdir stage
+          cp -R extension stage/extension
+          cp "${{ matrix.program }}" "stage/${{ matrix.program }}"
+          cp ${{ matrix.installers }} stage/
+          (cd stage && zip -q -r "../${{ matrix.zip }}" .)
+          ls -l "${{ matrix.zip }}"
+      - name: Package (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD 'stage'
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -Path 'extension' -Destination (Join-Path $stage 'extension') -Recurse
+          Copy-Item -LiteralPath '${{ matrix.program }}' -Destination $stage
+          Copy-Item -Path 'install.ps1' -Destination $stage
+          Copy-Item -Path 'install.cmd' -Destination $stage
+          $zip = Join-Path $PWD '${{ matrix.zip }}'
+          if (Test-Path $zip) { Remove-Item -Force $zip }
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.zip }}
+          fail_on_unmatched_files: true
