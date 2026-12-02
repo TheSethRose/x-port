@@ -575,13 +575,14 @@ describe("projected views", () => {
     // A post already past 48 hours keeps its real count.
     expect(byId.p1.projected).toBe(2000);
     expect(byId.p1.estimated).toBe(false);
-    // No post was read at 1 hour old and again later, so that age has no estimate, and it sorts last whatever its views.
-    expect(byId.fresh.projected).toBeNull();
-    expect(rows.map((r: any) => r.id).slice(3)).toEqual(["young", "fresh"]);
+    // No post was read at 1 hour old and again later, so that bin keeps the built-in share.
+    expect(byId.fresh.projected).toBeCloseTo(9000 / 0.2175);
+    expect(byId.fresh.estimated).toBe(true);
+    expect(rows.map((r: any) => r.id)).toEqual(["fresh", "p1", "p2", "p3", "young"]);
 
     const panel = host(db, { type: "query", name: "posts", by: "projected", since: "24h" }).reply;
     expect(panel.by).toBe("projected");
-    expect(panel.rows.map((r: any) => r.id)).toEqual(["young", "fresh"]);
+    expect(panel.rows.map((r: any) => r.id)).toEqual(["fresh", "young"]);
   });
 
   test("a reading under 2 hours old gets a rough estimate, and the post query returns its readings", () => {
@@ -607,13 +608,61 @@ describe("projected views", () => {
     expect(host(db, { type: "query", name: "post", id: "missing" }).reply).toMatchObject({ ok: true, row: null, readings: [] });
   });
 
-  test("with no post read at two ages, only posts past 48 hours get a number", () => {
+  test("with no post read at two ages, the built-in curve still estimates a young post", () => {
     const db = tempDb(), H = 3600;
     host(db, { type: "ingest", posts: [
       post({ id: "old", created_at: T - 60 * H, views: 700 }),
       post({ id: "mid", created_at: T - 10 * H, views: 900 }),
     ] });
     const rows = JSON.parse(cli(db, ["top", "--by", "projected", "--since", "30d", "--json"]).out);
-    expect(rows.map((r: any) => [r.id, r.projected])).toEqual([["old", 700], ["mid", null]]);
+    expect(rows.map((r: any) => r.id)).toEqual(["mid", "old"]);
+    // A 10-hour reading is 63.3% of the way there by the built-in curve.
+    expect(rows[0].projected).toBeCloseTo(900 / 0.6328);
+    expect(rows[0].estimated).toBe(true);
+    // A post already past 48 hours keeps its real count.
+    expect(rows[1].projected).toBe(700);
+    expect(rows[1].estimated).toBe(false);
+  });
+
+  test("an empty database estimates from the built-in curve", () => {
+    const db = tempDb(), H = 3600;
+    host(db, { type: "ingest", posts: [post({ id: "five", created_at: T - 5 * H, seen_at: T, views: 1000 })] });
+    const row = host(db, { type: "query", name: "post", id: "five" }).reply.row;
+    // Five hours old sits in the 4 to 6 hour bin, which the built-in curve puts at 44.9%.
+    expect(row.projected).toBeCloseTo(1000 / 0.4492);
+    expect(row.estimated).toBe(true);
+  });
+
+  test("a bin with enough measured pairs uses its own share, not the built-in one", () => {
+    const db = tempDb(), H = 3600;
+    const read = (id: string, age: number, at: number, views: number) =>
+      post({ id, author: "ana", created_at: T - age * H, seen_at: T - (age - at) * H, views });
+    // Three posts read at 4 hours and again at 48: both readings land in the same bins as the post below.
+    const peers = ["p1", "p2", "p3"];
+    host(db, { type: "ingest", posts: peers.map((id) => read(id, 60, 4, 500)) });
+    host(db, { type: "ingest", posts: peers.map((id) => read(id, 60, 48, 1000)) });
+    host(db, { type: "ingest", posts: [read("five", 5, 5, 500)] });
+
+    const row = host(db, { type: "query", name: "post", id: "five" }).reply.row;
+    // The peers doubled, so this database measures half way at 4 hours old, not 44.9%.
+    expect(row.projected).toBeCloseTo(1000);
+    expect(row.estimated).toBe(true);
+  });
+
+  test("shares never increase from an older bin to a younger one", () => {
+    const db = tempDb(), H = 3600;
+    const read = (id: string, age: number, at: number, views: number) =>
+      post({ id, author: "ana", created_at: T - age * H, seen_at: T - (age - at) * H, views });
+    // Evidence claiming 80% at 4 hours old, further along than the 55.8% the 6 hour bin holds.
+    const peers = ["p1", "p2", "p3"];
+    host(db, { type: "ingest", posts: peers.map((id) => read(id, 60, 4, 800)) });
+    host(db, { type: "ingest", posts: peers.map((id) => read(id, 60, 48, 1000)) });
+    host(db, { type: "ingest", posts: [read("younger", 5, 5, 500), read("older", 7, 7, 500)] });
+
+    const younger = host(db, { type: "query", name: "post", id: "younger" }).reply.row;
+    const older = host(db, { type: "query", name: "post", id: "older" }).reply.row;
+    // The younger bin is held down to the older bin's share, so equal views project to equal views.
+    expect(younger.projected).toBeCloseTo(500 / 0.5576);
+    expect(older.projected).toBeCloseTo(500 / 0.5576);
   });
 });

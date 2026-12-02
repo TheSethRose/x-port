@@ -395,15 +395,20 @@ const SORT_KEYS: Record<string, keyof Ranked> = { speed: "speed", likes: "likes"
   replies: "replies", reposts: "reposts", bookmarks: "bookmarks", new: "created_at", projected: "projected" };
 
 // Projected views: a post's views at 48 hours old, the age where For You stops serving it.
-// The model is local, not from X's code. It is measured from posts in this capture that were read at two ages.
+// The model starts from the built-in curve below and replaces it bin by bin with local evidence:
+// growth measured from posts in this capture that were read at two ages.
 // A reading under 2 hours old missed by about 70% when tested, so its estimate is marked rough.
 const AGE_BINS = [0, 0.5, 1, 2, 4, 6, 9, 12, 18, 24, 36, 48].map((h) => h * 3600);
 const FULL_AGE = AGE_BINS[AGE_BINS.length - 1];
 const ROUGH_AGE = 2 * 3600;
 const MIN_PAIR_POSTS = 3;
+// Measured from about 1,900 captured posts in November 2026; used for an age bin until this
+// database has its own evidence for that bin. Aligned with AGE_BINS by index.
+const DEFAULT_SHARES = [0.0453, 0.128, 0.2175, 0.3425, 0.4492, 0.5576, 0.6328, 0.7239, 0.792, 0.792, 0.8206, 1];
 const ageBin = (age: number) => AGE_BINS.filter((edge) => age >= edge).length - 1;
 
-// For each age bin, the share of its 48-hour views a post has usually reached. Bins without evidence are left out.
+// For each age bin, the share of its 48-hour views a post has usually reached. A bin with local
+// evidence uses it; every other bin uses DEFAULT_SHARES.
 function viewShares(db: Database): Map<number, number> {
   const firstRead = new Map<string, Map<number, number>>();
   for (const r of db.query(`SELECT s.post_id, s.seen_at - p.created_at AS age, s.views FROM sightings s
@@ -437,12 +442,12 @@ function viewShares(db: Database): Map<number, number> {
       if (weight) logShare.set(b, sum / weight);
     }
   }
+  // A bin with local evidence keeps it; every other bin takes the built-in share.
   // View counts only go up, so a younger bin can't be further along than an older one.
   const shares = new Map<number, number>();
   let cap = 1;
   for (let b = last; b >= 0; b--) {
-    if (!logShare.has(b)) continue;
-    cap = Math.min(cap, Math.exp(logShare.get(b)!));
+    cap = Math.min(cap, logShare.has(b) ? Math.exp(logShare.get(b)!) : DEFAULT_SHARES[b]);
     shares.set(b, cap);
   }
   return shares;
