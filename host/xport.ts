@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS authors(
 CREATE TABLE IF NOT EXISTS health(day TEXT, surface TEXT, drawn INTEGER, saved INTEGER, skipped INTEGER, failed INTEGER,
   PRIMARY KEY(day, surface));
 CREATE TABLE IF NOT EXISTS sync(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS pool_searches(term TEXT PRIMARY KEY, users INTEGER, last_seen INTEGER);
+-- Search words the pool once shared. It no longer does, so what an older version saved is removed.
+DROP TABLE IF EXISTS pool_searches;
 CREATE VIRTUAL TABLE IF NOT EXISTS posts_fts USING fts5(
   text, quote_text, author, content='posts', content_rowid='rowid');
 CREATE TRIGGER IF NOT EXISTS posts_ai AFTER INSERT ON posts BEGIN
@@ -534,10 +535,6 @@ function searchesToday(db: Database, since = 86400) {
      WHERE surface = 'search' AND context IS NOT NULL AND seen_at >= ? ORDER BY context LIMIT 50`)
     .all(now() - since) as any[];
 }
-// Terms three or more people searched for, kept by a pull. Empty until then.
-function poolSearches(db: Database) {
-  return db.query("SELECT term, users FROM pool_searches ORDER BY users DESC, last_seen DESC, term LIMIT 50").all() as any[];
-}
 function healthToday(db: Database) {
   return db.query("SELECT * FROM health WHERE day = ? ORDER BY surface").all(dayString()) as any[];
 }
@@ -696,11 +693,10 @@ function filtersFrom(x: any): Opts {
 function cmdToday(db: Database, x: any) {
   const context = typeof x.flags.context === "string" ? x.flags.context : undefined;
   const top = rankPosts(db, { since: "24h", limit: 8, by: "speed", context });
-  const trends = trendSummary(db), searches = searchesToday(db), pool = poolSearches(db);
+  const trends = trendSummary(db), searches = searchesToday(db);
   const rising = risingTerms(db, "24h", 10, context);
   if (x.flags.json) return console.log(JSON.stringify({
-    posts: postsFirstSeenToday(db), top, trends, searches, rising, health: healthToday(db), last_capture: lastCapture(db),
-    ...(pool.length ? { pool_searches: pool } : {}) }));
+    posts: postsFirstSeenToday(db), top, trends, searches, rising, health: healthToday(db), last_capture: lastCapture(db) }));
   console.log(`posts=${postsFirstSeenToday(db)} trends=${trends.length} last=${stamp(lastCapture(db))}`);
   console.log("fastest");
   for (const r of top) console.log(postLine(r, metrics(r, "speed")));
@@ -708,11 +704,6 @@ function cmdToday(db: Database, x: any) {
   for (const t of trends) console.log(`${t.name} x${t.seen} surface=${t.surface} rank=${t.best ?? "?"} last=${stamp(t.last)}`);
   console.log("searches");
   for (const s of searches) console.log(oneLine(s.context, 120));
-  // What the pool says other people searched for. Nothing is printed when it holds nothing.
-  if (pool.length) {
-    console.log("pool searches");
-    for (const t of pool) console.log(`${oneLine(t.term, 100)} users=${t.users}`);
-  }
   console.log("rising");
   for (const r of rising) console.log(topicLine(r));
   const bad = healthToday(db).filter((h) => (h.failed ?? 0) > 0);

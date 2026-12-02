@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addUser, cmdAdmin, cmdServe, createHandler, MAX_BODY, openServerDb } from "./server";
@@ -458,17 +458,17 @@ describe("server-side upload rules", () => {
     const s = setup(), bob = s.user("Bob");
     // [surface, context sent, context saved]
     const kept: [string, string | null, string | null][] = [
-      ["search", "Bun sqlite", "Bun sqlite"], ["top_posts", "Tech", "Tech"], ["explore", "Trending", "Trending"],
+      ["search", "Bun sqlite", null], ["top_posts", "Tech", "Tech"], ["explore", "Trending", "Trending"],
       ["home", "For You", "For You"], ["home", "following", "following"], ["home", "FOLLOWING", "FOLLOWING"],
       ["home", "Explore", null], ["home", null, null], ["profile", "Following", null], ["other", "For you", null],
-      ["Home", "for you", "for you"], ["Search", "Hidden term", "Hidden term"],
+      ["Home", "for you", "for you"], ["Search", "Hidden term", null],
     ];
     const rows = kept.map(([surface, context], i) => sighting({ surface, context }, { id: String(3000 + i), created_at: null }));
     const r = await s.push(bob.token, { sightings: rows });
     expect(r.json.accepted.sightings).toBe(kept.length);
     const stored = (sid: string) => (s.db.query("SELECT surface, context FROM sightings WHERE sid = ?").get(sid) as any);
     rows.forEach((row, i) => expect(stored(row.sid).context).toBe(kept[i][2]));
-    // A surface is stored in lower case, so the pull nulls a search context even when it was sent mixed.
+    // A surface is stored in lower case, so a search loses its words even when it was sent mixed.
     expect(stored(rows[10].sid).surface).toBe("home");
     expect(stored(rows[11].sid).surface).toBe("search");
     const pulled = await s.pull(s.user("Amy").token);
@@ -551,38 +551,57 @@ describe("daily caps", () => {
 });
 
 describe("migration", () => {
-  test("an older server.db gains the search term column and its terms, keeping every row", async () => {
+  test("an older server.db loses its search words and keeps every row", async () => {
     const dir = mkdtempSync(join(tmpdir(), "xps-"));
     try {
       const path = join(dir, "server.db");
-      // The shape server.db had before the search term column and its index.
+      // The shape server.db had while it kept search words: the context, the term column and its index.
       const old = new Database(path, { create: true });
       try {
         old.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
             created_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active', last_push INTEGER);
           CREATE TABLE sightings(user_id INTEGER NOT NULL, sid TEXT NOT NULL, post_id TEXT NOT NULL, seen_at INTEGER,
-            surface TEXT, context TEXT, on_screen INTEGER, replies INTEGER, reposts INTEGER, likes INTEGER, bookmarks INTEGER,
-            views INTEGER, received_at INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(user_id, sid)) WITHOUT ROWID;
-          CREATE INDEX sightings_search ON sightings(seen_at) WHERE surface = 'search';`);
+            surface TEXT, context TEXT, search_term TEXT, on_screen INTEGER, replies INTEGER, reposts INTEGER, likes INTEGER,
+            bookmarks INTEGER, views INTEGER, received_at INTEGER NOT NULL, seq INTEGER NOT NULL,
+            PRIMARY KEY(user_id, sid)) WITHOUT ROWID;
+          CREATE INDEX sightings_search ON sightings(seen_at) WHERE surface = 'search';
+          CREATE INDEX sightings_terms ON sightings(seen_at, search_term, user_id) WHERE surface = 'search';`);
         const senders = ["A", "B", "C"].map((name) => addUser(old, name, T0));
-        senders.forEach((u, i) => old.query(`INSERT INTO sightings(user_id, sid, post_id, seen_at, surface, context, on_screen,
-            received_at, seq) VALUES(?, ?, ?, ?, 'search', ?, 1, ?, ?)`)
+        senders.forEach((u, i) => old.query(`INSERT INTO sightings(user_id, sid, post_id, seen_at, surface, context, search_term,
+            on_screen, received_at, seq) VALUES(?, ?, ?, ?, 'search', ?, 'bun sqlite', 1, ?, ?)`)
           .run(u.id, uuid(), String(700 + i), T0 - 10 - i, "Bun SQLite [latest]", T0, i + 1));
+        old.query(`INSERT INTO sightings(user_id, sid, post_id, seen_at, surface, context, on_screen, received_at, seq)
+          VALUES(?, ?, '710', ?, 'home', 'For you', 1, ?, 4)`).run(senders[0].id, uuid(), T0 - 5, T0);
       } finally {
         old.close();
       }
 
       const db = openServerDb(path);
       try {
-        expect(db.query("SELECT DISTINCT search_term FROM sightings").all()).toEqual([{ search_term: "bun sqlite" }]);
-        expect((db.query("SELECT COUNT(*) AS n FROM sightings").get() as any).n).toBe(3);
-        const plan = (db.query(`EXPLAIN QUERY PLAN SELECT search_term FROM sightings WHERE surface = 'search' AND seen_at >= ?1`)
-          .all(T0) as any[]).map((x) => x.detail).join("; ");
-        expect(plan).toContain("sightings_terms");
+        expect((db.query("PRAGMA table_info(sightings)").all() as any[]).map((c) => c.name)).not.toContain("search_term");
+        expect((db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'sightings_%'").all() as any[])
+          .map((x) => x.name).sort()).toEqual(["sightings_seq", "sightings_sid"]);
+        expect((db.query("SELECT COUNT(*) AS n FROM sightings").get() as any).n).toBe(4);
+        expect(db.query("SELECT surface, context FROM sightings WHERE context IS NOT NULL").all())
+          .toEqual([{ surface: "home", context: "For you" }]);
         const watcher = addUser(db, "D", T0);
         const r = await createHandler(db, { now: () => T0 * 1000 })(new Request("http://pool.test/v1/pull",
           { headers: { authorization: `Bearer ${watcher.token}`, "x-xport-version": "1.1.0" } }));
-        expect(((await r.json()) as any).searches).toEqual([{ term: "bun sqlite", users: 3, last_seen: T0 - 10 }]);
+        const reply = (await r.json()) as any;
+        expect("searches" in reply).toBe(false);
+        expect(JSON.stringify(reply).toLowerCase()).not.toContain("bun sqlite");
+      } finally {
+        db.close();
+      }
+      // The words are gone from the file itself, not only from the rows.
+      const raw = Buffer.concat(["server.db", "server.db-wal"].map((f) => {
+        try { return readFileSync(join(dir, f)); } catch { return Buffer.alloc(0); }
+      })).toString("latin1").toLowerCase();
+      expect(raw).not.toContain("bun sqlite");
+      // A second open finds nothing left to remove.
+      const again = openServerDb(path);
+      try {
+        expect((again.query("SELECT COUNT(*) AS n FROM sightings").get() as any).n).toBe(4);
       } finally {
         db.close();
       }
@@ -601,7 +620,7 @@ describe("pull", () => {
 
     const r = await s.pull(bob.token);
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ ok: true, more: false, next: s.seq(), min_version: "0.0.0", searches: [] });
+    expect(r.json).toMatchObject({ ok: true, more: false, next: s.seq(), min_version: "0.0.0" });
     expect(r.json.posts.map((p: any) => p.id).sort()).toEqual([mine.post.id, theirs.post.id].sort());
     expect(r.json.sightings).toEqual([{ sid: theirs.sid, post_id: theirs.post.id, seen_at: T0 - 60, surface: "home", context: "For you",
       on_screen: 1, replies: 1, reposts: 2, likes: 50, bookmarks: 4, views: 5 }]);
@@ -634,11 +653,12 @@ describe("pull", () => {
     expect(pulled.json.sightings.length).toBe(1);
   });
 
-  test("a search sighting is sent with a null context, other contexts are kept", async () => {
+  test("a search sighting is saved and sent with a null context, other contexts are kept", async () => {
     const s = setup(), bob = s.user("Bob"), amy = s.user("Amy");
     const search = sighting({ surface: "search", context: "bun sqlite" }), home = sighting({ context: "Following" }, { created_at: T0 - 99 });
     await s.push(amy.token, { sightings: [search, home] });
-    expect((s.db.query("SELECT context FROM sightings WHERE sid = ?").get(search.sid) as any).context).toBe("bun sqlite");
+    expect((s.db.query("SELECT context FROM sightings WHERE sid = ?").get(search.sid) as any).context).toBeNull();
+    expect(JSON.stringify(s.db.query("SELECT * FROM sightings").all())).not.toContain("bun sqlite");
     const r = await s.pull(bob.token);
     const by = Object.fromEntries(r.json.sightings.map((x: any) => [x.sid, x]));
     expect(by[search.sid]).toMatchObject({ surface: "search", context: null });
@@ -663,7 +683,7 @@ describe("pull", () => {
       const n = r.posts.length + r.sightings.length + r.trends.length + r.authors.length;
       expect(n).toBeLessThanOrEqual(4);
       expect(r.next).toBeGreaterThanOrEqual(after);
-      expect("searches" in r).toBe(!r.more);
+      expect("searches" in r).toBe(false);
       for (const k of Object.keys(got)) got[k].push(...r[k]);
       after = r.next;
       pages++;
@@ -770,74 +790,6 @@ describe("pull", () => {
     const r = (await s.pull(bob.token)).json;
     expect(r.posts.map((p: any) => p.id)).toEqual([old.post.id]);
     expect(r.sightings.map((x: any) => x.sid)).toEqual([again.sid]);
-  });
-});
-
-describe("searches", () => {
-  const search = (context: string, over: any = {}) => sighting({ surface: "search", context, ...over }, { id: String(Math.floor(Math.random() * 1e12) + 1), created_at: null });
-
-  test("a term needs 3 distinct active users within 7 days, and is normalized", async () => {
-    const s = setup();
-    const [a, b, c, d] = ["A", "B", "C", "D"].map((n) => s.user(n));
-    await s.push(a.token, { sightings: [search("AI Agents [latest]", { seen_at: T0 - 100 }), search("ai agents"), search("only two"), search("Old News")] });
-    await s.push(b.token, { sightings: [search("  ai agents  ", { seen_at: T0 - 50 }), search("Only Two"), search("old news")] });
-    await s.push(c.token, { sightings: [search("Ai Agents   [Latest]", { seen_at: T0 - 200 }), search("old news", { seen_at: T0 - 8 * DAY })] });
-    // The same user many times is still one user.
-    await s.push(a.token, { sightings: [search("only two"), search("ONLY TWO [latest]")] });
-    // Not a search: never counts.
-    await s.push(c.token, { sightings: [sighting({ surface: "home", context: "only two" }, { id: "31337", created_at: null })] });
-
-    const r = (await s.pull(d.token)).json;
-    expect(r.searches).toEqual([{ term: "ai agents", users: 3, last_seen: T0 - 50 }]);
-    // The caller's own searches count too, and the list is the same for everyone.
-    expect((await s.pull(a.token)).json.searches).toEqual(r.searches);
-
-    // A banned user stops counting.
-    s.db.query("UPDATE users SET status = 'banned' WHERE id = ?").run(c.id);
-    expect((await s.pull(d.token)).json.searches).toEqual([]);
-    s.db.query("UPDATE users SET status = 'active' WHERE id = ?").run(c.id);
-
-    // A fourth user raises the count; a week later the term is gone.
-    await s.push(d.token, { sightings: [search("AI agents")] });
-    expect((await s.pull(d.token)).json.searches).toEqual([{ term: "ai agents", users: 4, last_seen: T0 - 50 }]);
-    s.clock.sec = T0 + 7 * DAY + 1;
-    expect((await s.pull(d.token)).json.searches).toEqual([]);
-  });
-
-  test("searches is left out while more pages remain", async () => {
-    const s = setup(), bob = s.user("Bob"), amy = s.user("Amy");
-    await s.push(amy.token, { trends: [trend({ name: "a" }), trend({ name: "b" })] });
-    const page = (await s.pull(bob.token, "?limit=1")).json;
-    expect(page.more).toBe(true);
-    expect("searches" in page).toBe(false);
-    expect((await s.pull(bob.token, `?after=${page.next}&limit=1`)).json.searches).toEqual([]);
-  });
-
-  test("terms are grouped in SQL by the stored term, and the list stops at 200", async () => {
-    const s = setup();
-    const users = ["A", "B", "C", "D"].map((n) => s.user(n));
-    const post = (i: number) => String(900_000 + i);
-    const row = (i: number) => sighting({ surface: "search", context: `Term ${i}`, seen_at: T0 - i }, { id: post(i), created_at: null });
-    for (const u of users.slice(0, 3)) {
-      await s.push(u.token, { sightings: Array.from({ length: 200 }, (_, i) => row(i)) });
-      await s.push(u.token, { sightings: Array.from({ length: 5 }, (_, i) => row(200 + i)) });
-    }
-    // The normalized term is stored at push time, so grouping never reads a context.
-    expect((s.db.query("SELECT search_term FROM sightings WHERE post_id = ?").get(post(7)) as any).search_term).toBe("term 7");
-    expect((s.db.query("SELECT COUNT(*) AS n FROM sightings WHERE search_term IS NULL").get() as any).n).toBe(0);
-
-    const r = (await s.pull(users[3].token)).json;
-    expect(r.searches.length).toBe(200);
-    expect(r.searches[0]).toEqual({ term: "term 0", users: 3, last_seen: T0 });
-    expect(r.searches[199]).toEqual({ term: "term 199", users: 3, last_seen: T0 - 199 });
-    // A term needs its 3 users; the oldest terms fall off the end of the list.
-    expect(r.searches.map((x: any) => x.term)).not.toContain("term 200");
-
-    // An index serves the `surface = 'search' AND seen_at >= ?` scan the grouping starts from.
-    const plan = (s.db.query(`EXPLAIN QUERY PLAN SELECT search_term, user_id, seen_at FROM sightings
-      WHERE surface = 'search' AND seen_at >= ?1 AND search_term IS NOT NULL GROUP BY search_term`).all() as any[])
-      .map((x) => x.detail).join("; ");
-    expect(plan).toContain("sightings_terms");
   });
 });
 

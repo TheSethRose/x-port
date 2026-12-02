@@ -259,7 +259,6 @@ sightings: sid TEXT (unique), mine INTEGER, dirty INTEGER
 trends:    tid TEXT (unique), mine INTEGER, dirty INTEGER
 authors:   protected INTEGER, dirty INTEGER
 sync(key TEXT PRIMARY KEY, value TEXT)
-pool_searches(term TEXT PRIMARY KEY, users INTEGER, last_seen INTEGER)
 ```
 
 - `sid` and `tid` are random UUIDs made when the row is created.
@@ -285,7 +284,7 @@ Never uploaded:
 Rewritten:
 
 - Surface `bookmarks` or `likes` becomes `other` with a null context.
-- Context is kept only for `search`, `top_posts`, `explore`, and `home` when the tab is "For you" or "Following" (any letter case). Every other context becomes null.
+- Context is kept only for `top_posts`, `explore`, and `home` when the tab is "For you" or "Following" (any letter case). Every other context becomes null. A `search` sighting keeps its surface and uploads a null context: the words a person searched for never leave their machine.
 
 ### Wire protocol
 
@@ -319,14 +318,12 @@ Reply: `{ok:true, accepted:{sightings:n, trends:n, authors:n}, rejected:[{id, re
   sightings: [{ sid, post_id, seen_at, surface, context, on_screen, replies, reposts, likes, bookmarks, views }],
   trends:    [{ tid, seen_at, surface, rank, name, category, detail }],
   authors:   [{ handle, name, verified, followers, following, bio, updated_at }],
-  searches:  [{ term, users, last_seen }],
   min_version }
 ```
 
 - Rows are those with `seq` greater than `after`. `next` is chosen so the reply holds at most `limit` rows across the four tables. The client stores `next` and repeats while `more` is true.
 - `sightings` and `trends` never include the caller's own rows. No reply carries a user ID.
-- A sighting with surface `search` is sent with a null context.
-- `searches` is sent only when `more` is false. It is the full list and replaces `pool_searches`.
+- A sighting with surface `search` always has a null context.
 - Rows last seen more than 30 days ago are never sent.
 - The client stops a pull that sends more than `limit` rows, more than 16 MB, a `next` that does not move forward, or more than 200 pages in one run.
 - The server gzips the reply when the client accepts it.
@@ -366,7 +363,7 @@ Rules:
 - A post's `author` and `created_at` never change once set.
 - Daily cap per user: 20,000 sightings, 5,000 trends, 2,000 authors. Past that the request gets 429.
 - Every added or changed row gets the next `seq` from one counter.
-- A search context is stored and never sent on a sighting. `searches` is the search contexts (trailing ` [latest]` removed, lower case, trimmed) that 3 or more active users ran in the last 7 days.
+- A search context is never stored: the server saves null whatever a client sends. On start, a `server.db` from a version that kept search words has them removed (the context of every search sighting, the `search_term` column and its indexes) and is vacuumed.
 
 ### Sync client
 
@@ -379,7 +376,7 @@ Rules:
 - A 426 sets `sync.update_needed`. A 401 or 403 sets `sync.blocked` and stops sync until `xport connect` runs again.
 - Requests time out after 10 seconds.
 - After a pull finishes, pool sightings and trends older than 30 days are deleted. So are posts with no sightings left and a `last_seen` older than 30 days.
-- `xport today` lists this machine's searches and the `pool_searches` terms.
+- `xport today` lists this machine's own searches. They are local only.
 - `xport status` and every panel query reply gain `sync: {configured, last_push, last_pull, pending, error, update_needed}`. `pending` is the count of dirty sightings.
 
 ### Extension

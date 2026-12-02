@@ -12,11 +12,12 @@ import { dataDir } from "./paths";
 const COLS = ["replies", "reposts", "likes", "bookmarks", "views"];
 const POST_COLS = ["author", "author_name", "verified", "text", "text_cut", "lang", "created_at", "kind", "thread_id",
   "reply_to", "quote_author", "quote_text", "links", "media", "first_seen", "last_seen", ...COLS];
-const SIGHTING_COLS = ["seen_at", "surface", "context", "search_term", "on_screen", ...COLS];
+const SIGHTING_COLS = ["seen_at", "surface", "context", "on_screen", ...COLS];
 const TREND_COLS = ["seen_at", "surface", "rank", "name", "category", "detail"];
 const AUTHOR_COLS = ["name", "verified", "followers", "following", "bio", "updated_at"];
-// Surfaces whose context is the pool's business, and the home tabs that count as one.
-const CONTEXT_SURFACES = new Set(["search", "top_posts", "explore"]);
+// Surfaces whose context is the pool's business, and the home tabs that count as one. A search is
+// not one of them: the words a person searched for are theirs, so the pool never keeps them.
+const CONTEXT_SURFACES = new Set(["top_posts", "explore"]);
 const HOME_TABS = /^(for you|following)$/i;
 const BANNED_SURFACES = new Set(["community", "bookmarks", "likes"]);
 
@@ -26,7 +27,6 @@ const MAX_PULL = 2000;
 const MAX_REPLY_CHARS = 4_000_000; // a pull page stops early past this, so huge texts cannot build a huge reply
 const MAX_COUNT = 1e11;
 const MAX_TEXT = 30_000, MAX_STR = 300, MAX_JSON = 10_000;
-const SEARCH_LIMIT = 200, SEARCH_USERS = 3, SEARCH_DAYS = 7;
 const RATE_MAX = 60, RATE_WINDOW_MS = 60_000;
 const DAY = 86400;
 const PULL_DAYS = 30; // a pull never sends a row last seen longer ago than this
@@ -49,7 +49,6 @@ CREATE TABLE IF NOT EXISTS posts(
   text_by INTEGER, counts_at INTEGER, seq INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS sightings(
   user_id INTEGER NOT NULL, sid TEXT NOT NULL, post_id TEXT NOT NULL, seen_at INTEGER, surface TEXT, context TEXT,
-  search_term TEXT,
   on_screen INTEGER, replies INTEGER, reposts INTEGER, likes INTEGER, bookmarks INTEGER, views INTEGER,
   received_at INTEGER NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY(user_id, sid)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS trends(
@@ -76,8 +75,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS authors_seq ON authors(seq);
 -- Clients store pool rows by sid and tid alone, so one user must not be able to reuse another's.
 CREATE UNIQUE INDEX IF NOT EXISTS sightings_sid ON sightings(sid);
 CREATE UNIQUE INDEX IF NOT EXISTS trends_tid ON trends(tid);
--- The range scan behind the search term grouping, covering the term and the user.
-CREATE INDEX IF NOT EXISTS sightings_terms ON sightings(seen_at, search_term, user_id) WHERE surface = 'search';
 `;
 
 type Args = { pos: string[]; flags: Record<string, any> };
@@ -85,9 +82,6 @@ type User = { id: number; name: string; token_hash: string; status: string };
 type Caps = { sightings: number; trends: number; authors: number };
 
 const DEFAULT_CAPS: Caps = { sightings: 20_000, trends: 5_000, authors: 2_000 };
-
-/** A search term as the pool groups it: trimmed, lower case, with no trailing ` [latest]`. */
-const normalizeTerm = (term: string) => term.trim().toLowerCase().replace(/\s*\[latest\]$/, "").trim();
 
 /** A context is kept only where the upload filter allows one. */
 function keepContext(surface: string, context: string | null): string | null {
@@ -98,23 +92,17 @@ function keepContext(surface: string, context: string | null): string | null {
 
 // ---------- database ----------
 
-/** Adds what an older server.db needs, before the schema can create the new indexes. */
+/** Removes the search words an older server.db kept: the indexes, the term column and every search context. */
 function migrate(db: Database) {
   const exists = db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sightings'").get();
-  if (!exists) return; // a new database takes every column and index from the schema
-  db.exec("DROP INDEX IF EXISTS sightings_search"); // superseded by sightings_terms
+  if (!exists) return; // a new database never had them
+  db.exec("DROP INDEX IF EXISTS sightings_search; DROP INDEX IF EXISTS sightings_terms;");
   const cols = db.query("PRAGMA table_info(sightings)").all() as any[];
-  if (cols.some((c) => c.name === "search_term")) return;
-  db.exec("ALTER TABLE sightings ADD COLUMN search_term TEXT");
-  // Fill it for the search rows saved before the column existed.
-  const rows = db.query("SELECT user_id, sid, context FROM sightings WHERE surface = 'search' AND context IS NOT NULL").all() as any[];
-  if (!rows.length) return;
-  const set = db.prepare("UPDATE sightings SET search_term = ? WHERE user_id = ? AND sid = ?");
-  try {
-    db.transaction(() => { for (const r of rows) set.run(normalizeTerm(String(r.context)), r.user_id, r.sid); }).immediate();
-  } finally {
-    set.finalize();
-  }
+  const hadColumn = cols.some((c) => c.name === "search_term");
+  if (hadColumn) db.exec("ALTER TABLE sightings DROP COLUMN search_term");
+  const cleared = db.query("UPDATE sightings SET context = NULL WHERE surface = 'search' AND context IS NOT NULL").run().changes;
+  // Rewrite the file, so the removed words are not left behind in its free pages.
+  if (hadColumn || cleared > 0) db.exec("VACUUM");
 }
 
 export function openServerDb(path: string): Database {
@@ -288,9 +276,7 @@ function saveSighting(db: Database, uid: number, s: any, received: number, nextS
   // A client that edits its own upload filter can still not send these, and it cannot invent a context.
   if (BANNED_SURFACES.has(surface)) bad("surface");
   const context = keepContext(surface, vStr(s.context, "context"));
-  const row: any = {
-    surface, context, search_term: surface === "search" && context !== null ? normalizeTerm(context) : null,
-    on_screen: vFlag(s.on_screen, "on_screen") };
+  const row: any = { surface, context, on_screen: vFlag(s.on_screen, "on_screen") };
   for (const k of COLS) row[k] = vInt(s[k], k);
   const ex = db.query("SELECT * FROM sightings WHERE sid = ?").get(sid) as any;
   if (ex && ex.user_id !== uid) bad("sid is already in use");
@@ -420,25 +406,13 @@ function push(db: Database, uid: number, body: any, received: number, clientVers
 
 const PULL_SQL: Record<string, string> = {
   posts: `SELECT id, ${POST_COLS.join(", ")}, seq FROM posts WHERE seq > ?1 AND COALESCE(last_seen, 0) >= ?2 ORDER BY seq`,
-  sightings: `SELECT sid, post_id, seen_at, surface, CASE WHEN surface = 'search' THEN NULL ELSE context END AS context,
-      on_screen, ${COLS.join(", ")}, seq
+  sightings: `SELECT sid, post_id, seen_at, surface, context, on_screen, ${COLS.join(", ")}, seq
     FROM sightings WHERE seq > ?1 AND COALESCE(seen_at, 0) >= ?2 AND user_id != ?3 ORDER BY seq`,
   trends: `SELECT tid, ${TREND_COLS.join(", ")}, seq FROM trends
     WHERE seq > ?1 AND COALESCE(seen_at, 0) >= ?2 AND user_id != ?3 ORDER BY seq`,
   authors: `SELECT handle, ${AUTHOR_COLS.join(", ")}, seq FROM authors WHERE seq > ?1 AND COALESCE(updated_at, 0) >= ?2 ORDER BY seq`,
 };
 const PULL_TABLES = Object.keys(PULL_SQL);
-
-function searches(db: Database, nowSec: number) {
-  // The grouping runs in SQL over the stored term, so a busy pool never loads its search history.
-  return db.query(`SELECT s.search_term AS term, COUNT(DISTINCT s.user_id) AS users, MAX(s.seen_at) AS last_seen
-    FROM sightings s JOIN users u ON u.id = s.user_id
-    WHERE s.surface = 'search' AND s.seen_at >= ?1 AND s.search_term IS NOT NULL AND u.status = 'active'
-    GROUP BY s.search_term
-    HAVING COUNT(DISTINCT s.user_id) >= ${SEARCH_USERS}
-    ORDER BY users DESC, last_seen DESC, s.search_term
-    LIMIT ${SEARCH_LIMIT}`).all(nowSec - SEARCH_DAYS * DAY) as { term: string; users: number; last_seen: number }[];
-}
 
 function pull(db: Database, uid: number, after: number, limit: number, nowSec: number) {
   // One read transaction, so the counter and the rows come from the same snapshot.
@@ -475,9 +449,7 @@ function pull(db: Database, uid: number, after: number, limit: number, nowSec: n
     } finally {
       for (const s of stmts) s.finalize();
     }
-    const reply: any = { ok: true, next: more ? last : counter, more, ...out };
-    if (!more) reply.searches = searches(db, nowSec);
-    return reply;
+    return { ok: true, next: more ? last : counter, more, ...out };
   })();
 }
 

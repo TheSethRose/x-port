@@ -244,7 +244,8 @@ export function wirePlace(surface: string | null, context: string | null): { sur
   const s = surface ?? "other";
   if (s === "community") return null;
   if (s === "bookmarks" || s === "likes") return { surface: "other", context: null };
-  const keep = s === "search" || s === "top_posts" || s === "explore"
+  // A search keeps its surface and loses its words: what a person searched for never leaves this machine.
+  const keep = s === "top_posts" || s === "explore"
     || (s === "home" && ["for you", "following"].includes(String(context ?? "").trim().toLowerCase()));
   return { surface: s, context: keep ? context : null };
 }
@@ -377,8 +378,8 @@ async function pushRows(db: Database, cfg: Config, timeoutMs: number, renew: () 
 
 // ---------- pull ----------
 
-export type Pulled = { pages: number; posts: number; sightings: number; trends: number; authors: number; searches: number };
-const noPull = (): Pulled => ({ pages: 0, posts: 0, sightings: 0, trends: 0, authors: 0, searches: 0 });
+export type Pulled = { pages: number; posts: number; sightings: number; trends: number; authors: number };
+const noPull = (): Pulled => ({ pages: 0, posts: 0, sightings: 0, trends: 0, authors: 0 });
 
 // A pulled post follows the ingest rules, except that a pull never sets or clears what is this
 // machine's own: bookmarked, protected and quote_protected stay exactly as they were. A post this
@@ -461,23 +462,12 @@ function applyPulledAuthor(db: Database, a: any) {
     .run(handle, str(a.name), num(a.verified), num(a.followers), num(a.following), str(a.bio), num(a.updated_at));
 }
 
-// The server sends the whole list once a page ends, so it replaces what this machine had.
-function replaceSearches(db: Database, rows: any[]) {
-  db.exec("DELETE FROM pool_searches");
-  const add = db.query("INSERT OR REPLACE INTO pool_searches(term, users, last_seen) VALUES(?, ?, ?)");
-  for (const r of rows.slice(0, 1000)) {
-    const term = str(r?.term);
-    if (term) add.run(term, num(r.users) ?? 0, num(r.last_seen) ?? 0);
-  }
-}
-
 const list = (v: any): any[] => (Array.isArray(v) ? v : []);
 
 // The shape and the limits a page must meet before any of it is applied. Null means the pull fails.
 function checkPage(page: any, limit: number, after: number): { next: number; rows: number } | null {
   if (!page || typeof page !== "object") return null;
   for (const k of ["posts", "sightings", "trends", "authors"]) if (!Array.isArray(page[k])) return null;
-  if (page.searches !== undefined && page.searches !== null && !Array.isArray(page.searches)) return null;
   if (typeof page.more !== "boolean") return null;
   const next = num(page.next);
   if (next === null || next < 0) return null;
@@ -496,7 +486,6 @@ function applyPage(db: Database, page: any, cfg: Config): Pulled {
     for (const s of list(page?.sightings)) { applyPulledSighting(db, s); n.sightings++; }
     for (const t of list(page?.trends)) { applyPulledTrend(db, t); n.trends++; }
     for (const a of list(page?.authors)) { applyPulledAuthor(db, a); n.authors++; }
-    if (Array.isArray(page?.searches)) { replaceSearches(db, page.searches); n.searches = page.searches.length; }
     const next = num(page?.next);
     if (next !== null && next >= 0) {
       if (!sameServer(cfg)) throw new PoolChanged();
@@ -531,7 +520,7 @@ async function pullRows(db: Database, cfg: Config, o: { timeoutMs: number }, ren
     const got = applyPage(db, page, cfg);
     out.pages++;
     out.posts += got.posts; out.sightings += got.sightings; out.trends += got.trends;
-    out.authors += got.authors; out.searches = got.searches;
+    out.authors += got.authors;
     after = shape.next;
     if (page.more !== true) { finished = true; break; }
   }
@@ -629,7 +618,7 @@ export async function cmdSync(db: Database, x: any) {
   if (r.ok) {
     const p = r.push!, q = r.pull!;
     console.log(`pushed requests=${p.requests} sightings=${p.sightings} trends=${p.trends} authors=${p.authors} rejected=${p.rejected}`);
-    return console.log(`pulled pages=${q.pages} posts=${q.posts} sightings=${q.sightings} trends=${q.trends} authors=${q.authors} searches=${q.searches}`);
+    return console.log(`pulled pages=${q.pages} posts=${q.posts} sightings=${q.sightings} trends=${q.trends} authors=${q.authors}`);
   }
   if (r.skipped === "off") return console.error("xport: not connected (run: xport connect)");
   if (r.skipped === "busy") return console.error("xport: another sync is running");

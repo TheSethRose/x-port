@@ -99,7 +99,7 @@ type Reply = { status?: number; body?: any };
 const ping: Reply = { body: { ok: true, user: "seth", min_version: "1.1.0" } };
 // An empty pull page, so a sync finishes its pull step against the stub.
 const nothing: Reply = { body: { ok: true, min_version: "1.1.0", next: 0, more: false,
-  posts: [], sightings: [], trends: [], authors: [], searches: [] } };
+  posts: [], sightings: [], trends: [], authors: [] } };
 const accepted = (hit: Hit): Reply => ({
   body: { ok: true, min_version: "1.1.0", rejected: [],
     accepted: { sightings: hit.body?.sightings?.length ?? 0, trends: hit.body?.trends?.length ?? 0,
@@ -181,7 +181,8 @@ describe("schema", () => {
     expect(JSON.parse((await cli(db, ["status", "--json"])).out).sync).toEqual(
       { configured: false, last_push: null, last_pull: null, pending: 0, error: null, update_needed: false });
     const tables = q(db, (d) => (d.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as any[]).map((x) => x.name));
-    for (const t of ["sync", "pool_searches"]) expect(tables).toContain(t);
+    expect(tables).toContain("sync");
+    expect(tables).not.toContain("pool_searches");
   });
 
   test("a database from the current release is migrated in place", async () => {
@@ -285,7 +286,7 @@ describe("upload filter", () => {
     expect(wirePlace("community", "x")).toBeNull();
     expect(wirePlace("bookmarks", "saved")).toEqual({ surface: "other", context: null });
     expect(wirePlace("likes", null)).toEqual({ surface: "other", context: null });
-    expect(wirePlace("search", "ai agents")).toEqual({ surface: "search", context: "ai agents" });
+    expect(wirePlace("search", "ai agents")).toEqual({ surface: "search", context: null });
     expect(wirePlace("top_posts", "24h · likes · USA")).toEqual({ surface: "top_posts", context: "24h · likes · USA" });
     expect(wirePlace("explore", "trending")).toEqual({ surface: "explore", context: "trending" });
     expect(wirePlace("home", "For you")).toEqual({ surface: "home", context: "For you" });
@@ -304,7 +305,7 @@ describe("upload filter", () => {
       quote_v: 1, bookmarked: 1, protected: 0, quote_protected: 0 };
 
     const out = wireSighting(sighting, p)!;
-    expect(out).toEqual({ sid: "s1", seen_at: T, surface: "search", context: "ai", on_screen: 1,
+    expect(out).toEqual({ sid: "s1", seen_at: T, surface: "search", context: null, on_screen: 1,
       replies: 1, reposts: 2, likes: 3, bookmarks: 4, views: 5,
       post: { id: "19abc", author: "ann", author_name: null, verified: null, text: "hi", text_cut: 0, lang: null,
         created_at: null, kind: null, thread_id: null, reply_to: null, quote_author: "bo", quote_text: "quoted",
@@ -348,7 +349,7 @@ describe("upload filter", () => {
       const body = s.pushes()[0].body;
       const byPost = Object.fromEntries(body.sightings.map((x: any) => [x.post.id, x]));
       expect(Object.keys(byPost).sort()).toEqual(["p1", "p2", "p4", "p5"]);
-      expect([byPost.p1.surface, byPost.p1.context]).toEqual(["search", "ai"]);
+      expect([byPost.p1.surface, byPost.p1.context]).toEqual(["search", null]);
       expect([byPost.p2.surface, byPost.p2.context]).toEqual(["other", null]);
       expect([byPost.p4.surface, byPost.p4.context]).toEqual(["home", "Following"]);
       expect([byPost.p5.surface, byPost.p5.context]).toEqual(["home", null]);
@@ -502,7 +503,7 @@ describe("pull limits", () => {
     });
   }
   const good = { ok: true, min_version: "1.1.0", next: 5, more: false,
-    posts: [], sightings: [], trends: [], authors: [], searches: [] };
+    posts: [], sightings: [], trends: [], authors: [] };
   const ready = async () => {
     const db = tempDb();
     await initDb(db);

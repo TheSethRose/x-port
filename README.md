@@ -35,8 +35,8 @@ To join the pool later run `xport connect`. To leave it run `xport disconnect`. 
 ### What the pool gets
 
 - Your machine sends the public posts you saw, their counts, the trends and public profile numbers.
-- It never sends posts from locked accounts, posts that quote a locked account, community posts, or what you bookmarked or liked.
-- Other people never see who saw a post. They see a search term only after three people have run it in the same week.
+- It never sends posts from locked accounts, posts that quote a locked account, community posts, what you bookmarked or liked, or what you searched for.
+- Other people never see who saw a post.
 - Seth can see which token sent which rows and can turn a token off.
 
 ### From a repo checkout (for development)

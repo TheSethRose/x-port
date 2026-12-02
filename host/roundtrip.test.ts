@@ -94,7 +94,6 @@ function snapshot(dbPath: string): string {
       FROM sightings ORDER BY sid`).all(),
     trends: db.query("SELECT tid, mine, dirty, seen_at, surface, rank, name FROM trends ORDER BY tid").all(),
     authors: db.query("SELECT handle, name, followers, protected, dirty FROM authors ORDER BY handle").all(),
-    searches: db.query("SELECT term, users FROM pool_searches ORDER BY term").all(),
   }));
 }
 
@@ -125,7 +124,7 @@ function stub(reply?: (hit: { path: string; body: any }) => any) {
       }
       if (hit.path === "/v1/pull") {
         return Response.json({ ok: true, min_version: "1.1.0", next: 0, more: false,
-          posts: [], sightings: [], trends: [], authors: [], searches: [] });
+          posts: [], sightings: [], trends: [], authors: [] });
       }
       return Response.json({ ok: true, user: "seth", min_version: "1.1.0" });
     },
@@ -299,42 +298,33 @@ describe("pool round trip", () => {
 // ---------- searches ----------
 
 describe("searches", () => {
-  test("a term reaches the pool only after three people ran it", async () => {
+  test("the words a person searched for never reach the pool or another machine", async () => {
     const s = serve();
     const a = client("A"), b = client("B"), c = client("C"), d = client("D");
-    // Two people search for the same thing, written differently.
-    await host(a.db, { type: "ingest", v: "1.1.0", posts: [
-      post({ id: "4001", surface: "search", context: "Bun SQLite", text: "a searched post" })] });
-    await host(b.db, { type: "ingest", v: "1.1.0", posts: [
-      post({ id: "4002", surface: "search", context: "  bun sqlite  [latest]", text: "another searched post" })] });
-    await link(s, a);
-    await link(s, b);
-    await sync(a.db);
-    await sync(b.db);
-
-    // C pulls with only two behind the term, so it is not in the pool yet.
-    await link(s, c);
-    await sync(c.db);
-    expect(count(c.db, "SELECT COUNT(*) AS n FROM pool_searches")).toBe(0);
-    const lonely = await cli(c.db, ["today"]);
-    expect(lonely.code).toBe(0);
-    expect(lonely.out).not.toContain("pool searches");
-
-    // A third person searches for it, and it appears with the count.
-    await host(d.db, { type: "ingest", v: "1.1.0", posts: [
-      post({ id: "4003", surface: "search", context: "bun sqlite", text: "the third searched post" })] });
+    // Three people search for the same thing.
+    for (const [who, id] of [[a, "4001"], [b, "4002"], [c, "4003"]] as const) {
+      await host(who.db, { type: "ingest", v: "1.1.0", posts: [
+        post({ id, surface: "search", context: "Bun SQLite", text: "a searched post " + id })] });
+      await link(s, who);
+      await sync(who.db);
+    }
     await link(s, d);
     await sync(d.db);
 
-    expect(rows(d.db, "SELECT term, users FROM pool_searches")).toEqual([{ term: "bun sqlite", users: 3 }]);
+    // The pool holds the posts and no search words.
+    expect(JSON.stringify(s.db.query("SELECT * FROM sightings").all()).toLowerCase()).not.toContain("bun sqlite");
+
+    // D has the posts, with no sign of what was searched for.
+    expect(rows(d.db, "SELECT post_id, surface, context FROM sightings ORDER BY post_id")).toEqual(
+      ["4001", "4002", "4003"].map((post_id) => ({ post_id, surface: "search", context: null })));
     const today = await cli(d.db, ["today"]);
     expect(today.code).toBe(0);
-    expect(today.out).toContain("pool searches");
-    expect(today.out).toContain("bun sqlite users=3");
-    // This machine's own searches are still listed first, as they were.
-    expect(today.out).toContain("searches");
-    expect(JSON.parse((await cli(d.db, ["today", "--json"])).out).pool_searches)
-      .toEqual([{ term: "bun sqlite", users: 3 }]);
+    expect(today.out).not.toContain("pool searches");
+    expect(today.out.toLowerCase()).not.toContain("bun sqlite");
+    expect("pool_searches" in JSON.parse((await cli(d.db, ["today", "--json"])).out)).toBe(false);
+
+    // A still sees its own search, which never left its machine.
+    expect((await cli(a.db, ["today"])).out).toContain("Bun SQLite");
   });
 });
 
