@@ -5,12 +5,14 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { VERSION, baseUrl, configPath, runSync, syncGet, syncSet, takeLease, wirePlace, wireSighting } from "./sync.ts";
+import { VERSION, baseUrl, configPath, resolveServer, runSync, syncGet, syncSet, takeLease, wirePlace, wireSighting } from "./sync.ts";
 import { removeTemp } from "./testkit.ts";
 
 const BUN = process.execPath;
 const SCRIPT = join(import.meta.dir, "xport.ts");
-const SAVED_ENV = process.env.XPORT_DB;
+// In-process calls read XPORT_DB. Point it at a throwaway path so no test can touch the real data folder.
+const SAFE_DB = join(mkdtempSync(join(tmpdir(), "xport-sync-safe-")), "xport.db");
+process.env.XPORT_DB = SAFE_DB;
 const now = () => Math.floor(Date.now() / 1000);
 const T = now() - 1800;
 
@@ -18,8 +20,7 @@ const T = now() - 1800;
 const temps: { dir: string; db: string }[] = [];
 
 afterEach(async () => {
-  if (SAVED_ENV === undefined) delete process.env.XPORT_DB;
-  else process.env.XPORT_DB = SAVED_ENV;
+  process.env.XPORT_DB = SAFE_DB;
   for (const t of temps.splice(0)) await removeTemp(t.dir, t.db);
 });
 
@@ -733,6 +734,17 @@ describe("lease and failures", () => {
 // ---------- connect, disconnect ----------
 
 describe("connect and disconnect", () => {
+  test("the server is the default pool unless a url is given", () => {
+    // No network here: this only picks and checks the address.
+    expect(resolveServer()).toBe("https://pool.seth-rose.dev");
+    expect(resolveServer("")).toBe("https://pool.seth-rose.dev");
+    expect(resolveServer("   ")).toBe("https://pool.seth-rose.dev");
+    expect(resolveServer("https://pool.test/")).toBe("https://pool.test");
+    expect(resolveServer(" http://127.0.0.1:3000/ ")).toBe("http://127.0.0.1:3000");
+    expect(() => resolveServer("http://example.com")).toThrow(/https/);
+    expect(() => resolveServer("not a url")).toThrow(/bad server url/);
+  });
+
   test("https is required except for this machine", async () => {
     expect(() => baseUrl("http://example.com")).toThrow(/https/);
     expect(() => baseUrl("http://example.com:8080/x")).toThrow(/https/);
@@ -747,7 +759,7 @@ describe("connect and disconnect", () => {
     const r = await cli(db, ["connect", "http://example.com"]);
     expect(r.code).toBe(1);
     expect(r.err).toContain("https");
-    expect(() => readFileSync(configPath())).toThrow();
+    expect(existsSync(join(dirname(db), "config.json"))).toBe(false);
   });
 
   test("the token is read from stdin only, and the file is owner-only", async () => {

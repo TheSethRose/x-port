@@ -11,6 +11,8 @@ import { dataDir } from "./paths.ts";
 
 // The host version, printed by `xport --version`. It must match manifest.json.
 export const VERSION = "1.1.0";
+// The pool every install uses, so a contributor only ever enters a token.
+export const DEFAULT_SERVER = "https://pool.seth-rose.dev";
 // An ingest from an extension at this version or newer may upload the rows it creates.
 export const MIN_SYNC_VERSION = "1.1.0";
 // Rows per request, from the server's limits.
@@ -115,6 +117,12 @@ export function baseUrl(raw: string): string {
   }
   if (u.search || u.hash) throw new Error("server url must not carry a query or a fragment");
   return (u.origin + u.pathname).replace(/\/+$/, "");
+}
+
+// Which server a connect uses: the default pool unless a URL is given, always checked by baseUrl.
+export function resolveServer(arg?: string): string {
+  const raw = typeof arg === "string" ? arg.trim() : "";
+  return baseUrl(raw || DEFAULT_SERVER);
 }
 
 // ---------- sync table ----------
@@ -623,7 +631,7 @@ export async function cmdSync(db: Database, x: any) {
     console.log(`pushed requests=${p.requests} sightings=${p.sightings} trends=${p.trends} authors=${p.authors} rejected=${p.rejected}`);
     return console.log(`pulled pages=${q.pages} posts=${q.posts} sightings=${q.sightings} trends=${q.trends} authors=${q.authors} searches=${q.searches}`);
   }
-  if (r.skipped === "off") return console.error("xport: not connected (run: xport connect <url>)");
+  if (r.skipped === "off") return console.error("xport: not connected (run: xport connect)");
   if (r.skipped === "busy") return console.error("xport: another sync is running");
   if (r.skipped === "blocked") return console.error(`xport: sync is blocked (${r.error ?? "token refused"}); run xport connect again`);
   if (r.skipped === "waiting") {
@@ -672,8 +680,8 @@ async function readToken(): Promise<string> {
 }
 
 export async function cmdConnect(db: Database, x: any) {
-  if (!x.pos[0]) throw new Error("usage: xport connect <url>");
-  const server = baseUrl(x.pos[0]);
+  // No URL means the default pool. A URL is still taken, for tests and local servers.
+  const server = resolveServer(x.pos[0]);
   // The token comes from stdin: typed at a hidden prompt, or piped in. There is no flag for it,
   // because a flag would put it in the process list.
   const token = await readToken();

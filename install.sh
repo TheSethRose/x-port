@@ -139,38 +139,34 @@ echo "Load this folder at chrome://extensions (Developer mode, then Load unpacke
 echo "  $extension_dir"
 echo
 
-# Optional pool setup. Enter skips. stdin is not a terminal in scripts and CI, so stay quiet there.
+# Optional pool setup. The server is built in, so only the token is asked for. Enter skips.
+# stdin is not a terminal in scripts and CI, so stay quiet there.
 if [ -t 0 ]; then
-  printf 'Server URL (Enter to skip): '
-  server_url=
-  IFS= read -r server_url || server_url=
-  server_url=$(printf '%s' "$server_url" | tr -d '\r')
-  if [ -n "$server_url" ]; then
-    printf 'Token (Enter to skip): '
-    token=
-    # The token is not echoed while it is typed, and the terminal is always put back.
-    saved_stty=
-    if [ -t 0 ]; then
-      saved_stty=$(stty -g 2>/dev/null || true)
-      stty -echo 2>/dev/null || true
-    fi
-    IFS= read -r token || token=
-    if [ -n "$saved_stty" ]; then
-      stty "$saved_stty" 2>/dev/null || true
-      printf '\n'
-    fi
-    token=$(printf '%s' "$token" | tr -d '\r')
-    if [ -n "$token" ]; then
-      # On stdin, never on the command line, where any user could read it from the process list.
-      if printf '%s\n' "$token" | "$xport_cmd" connect "$server_url"; then
-        echo "connected:         $server_url"
-      else
-        echo "install: could not connect to $server_url" >&2
-      fi
-      token=
+  printf 'Token (Enter to skip): '
+  token=
+  # The token is not echoed while it is typed, and the terminal is always put back.
+  saved_stty=
+  if [ -t 0 ]; then
+    saved_stty=$(stty -g 2>/dev/null || true)
+    stty -echo 2>/dev/null || true
+  fi
+  IFS= read -r token || token=
+  if [ -n "$saved_stty" ]; then
+    stty "$saved_stty" 2>/dev/null || true
+    printf '\n'
+  fi
+  token=$(printf '%s' "$token" | tr -d '\r')
+  if [ -n "$token" ]; then
+    # On stdin, never on the command line, where any user could read it from the process list.
+    # No URL: `xport connect` falls back to the default pool.
+    if printf '%s\n' "$token" | "$xport_cmd" connect; then
+      echo "connected:         default pool"
     else
-      # Enter at the token prompt skips the pool: it never asks a second time.
-      echo "skipped pool setup: no token"
+      echo "install: could not connect to the default pool" >&2
     fi
+    token=
+  else
+    # Enter at the token prompt skips the pool.
+    echo "skipped pool setup: no token"
   fi
 fi

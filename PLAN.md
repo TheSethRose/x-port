@@ -287,7 +287,7 @@ Rewritten:
 
 ### Wire protocol
 
-The base URL comes from `config.json`. HTTPS is required unless the host is `127.0.0.1` or `localhost`. Every request sends `Authorization: Bearer <token>` and `X-Xport-Version: <host version>`. Bodies are JSON. Every reply carries `min_version`.
+The base URL defaults to `https://pool.seth-rose.dev`, saved into `config.json` by `xport connect`. HTTPS is required unless the host is `127.0.0.1` or `localhost`. Every request sends `Authorization: Bearer <token>` and `X-Xport-Version: <host version>`. Bodies are JSON. Every reply carries `min_version`.
 
 `GET /v1/ping` returns `{ok:true, user:"<name>", min_version}`.
 
@@ -368,7 +368,7 @@ Rules:
 
 ### Sync client
 
-- `xport connect <url>` reads the token from stdin (hidden when typed), pings the server, then writes `config.json` with owner-only access: `{server, token}`. `xport disconnect` deletes it. Neither runs while a sync holds the lease.
+- `xport connect [url]` reads the token from stdin (hidden when typed), pings the server, then writes `config.json` with owner-only access: `{server, token}`. A missing `url` means the default `https://pool.seth-rose.dev`. `xport disconnect` deletes it. Neither runs while a sync holds the lease.
 - `xport sync` pushes then pulls once, now. `--quiet` prints nothing.
 - After the host has written its reply to an ingest or query message, it starts a detached `xport sync --quiet` when `config.json` exists and a step is due. A push is due 60 seconds after the last one when dirty rows exist. A pull is due 300 seconds after the last one.
 - `today`, `top`, `search`, `topics`, `author`, `thread` and `trends` start the same detached sync when a step is due. They never wait on it and read local data only.
@@ -390,6 +390,6 @@ Rules:
 
 - `install.sh` covers Mac and Linux. `install.ps1` covers Windows, started by `install.cmd`.
 - Each installer works in two layouts. In a repo checkout it runs the host through Bun, as before. In a release folder it uses the `xport` program next to it.
-- Each registers the native host for every Chromium browser found, then offers `xport connect`.
+- Each registers the native host for every Chromium browser found, then asks only for a pool token and runs `xport connect`, which uses the built-in server.
 - A release is one zip per system: `extension/`, the `xport` program and the installer.
 - CI runs the tests on Windows, Mac and Linux. A version tag builds the zips with `bun build --compile` and attaches them to a GitHub Release.

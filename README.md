@@ -11,7 +11,7 @@ Download the zip for your system and unzip it, then run the installer inside:
 - Mac and Linux: `./install.sh`
 - Windows: `install.cmd`
 
-It writes the native host and its manifests for every Chromium browser it finds, then prints the `extension/` folder to load at `chrome://extensions` (Developer mode, "Load unpacked"). At the end it asks once for a pool server URL and token. Both are optional, and Enter skips them. A release needs no Bun.
+It writes the native host and its manifests for every Chromium browser it finds, then prints the `extension/` folder to load at `chrome://extensions` (Developer mode, "Load unpacked"). At the end it asks once for a pool token. The token is optional, and Enter skips it. The server is built in. A release needs no Bun.
 
 ### From a repo checkout
 
@@ -36,7 +36,7 @@ A repo checkout needs Bun 1.4 or newer.
 | `xport status` | Counts, file size, last capture, failures by page type |
 | `xport schema` | Tables and columns |
 | `xport prune --older-than 180d` | Deletes old rows, asks first |
-| `xport connect <url>` | Points this machine at a pool server; the token is typed at a hidden prompt or piped in |
+| `xport connect` | Points this machine at the pool server (built in); you only type a token, at a hidden prompt or piped in |
 | `xport disconnect` | Forgets the server and token, stops sync |
 | `xport sync` | Pushes this machine's captures and pulls the pool now |
 | `xport serve` | Runs the pool server on this machine |

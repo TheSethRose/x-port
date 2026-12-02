@@ -80,33 +80,31 @@ Write-Host 'Load this folder at chrome://extensions (Developer mode, then Load u
 Write-Host "  $extDest"
 Write-Host ''
 
-# Optional pool setup. Enter skips. Never print the token back.
+# Optional pool setup. The server is built in, so only the token is asked for. Enter skips.
+# Never print the token back.
 if (-not [Console]::IsInputRedirected) {
-    $serverUrl = Read-Host 'Server URL (Enter to skip)'
-    $serverUrl = $serverUrl.Trim()
-    if ($serverUrl -ne '') {
-        $secure = Read-Host 'Token (Enter to skip)' -AsSecureString
-        # The unmanaged copy of the token is wiped whatever happens next.
-        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-        try {
-            $token = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
-            if ($token -ne '') {
-                $exe = Join-Path $dest 'xport.exe'
-                # On stdin, never on the command line, where any user could read it from the process list.
-                $token | & $exe connect $serverUrl
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Host "connected:         $serverUrl"
-                } else {
-                    Write-Warning "install: could not connect to $serverUrl"
-                }
+    $secure = Read-Host 'Token (Enter to skip)' -AsSecureString
+    # The unmanaged copy of the token is wiped whatever happens next.
+    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try {
+        $token = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+        if ($token -ne '') {
+            $exe = Join-Path $dest 'xport.exe'
+            # On stdin, never on the command line, where any user could read it from the process list.
+            # No URL: `xport connect` falls back to the default pool.
+            $token | & $exe connect
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host 'connected:         default pool'
             } else {
-                # Enter at the token prompt skips the pool: it never asks a second time.
-                Write-Host 'skipped pool setup: no token'
+                Write-Warning 'install: could not connect to the default pool'
             }
-        } finally {
-            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
-            $token = $null
-            $secure = $null
+        } else {
+            # Enter at the token prompt skips the pool.
+            Write-Host 'skipped pool setup: no token'
         }
+    } finally {
+        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        $token = $null
+        $secure = $null
     }
 }

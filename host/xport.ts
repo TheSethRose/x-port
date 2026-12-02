@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { MIN_SYNC_VERSION, VERSION, cmdConnect, cmdDisconnect, cmdSync, dbPath, readConfig,
+import { DEFAULT_SERVER, MIN_SYNC_VERSION, VERSION, cmdConnect, cmdDisconnect, cmdSync, dbPath, readConfig,
   syncDue, syncStatus, versionAtLeast } from "./sync.ts";
 
 const SCHEMA = `
@@ -1115,7 +1115,8 @@ const COMMANDS: Record<string, (db: Database, x: any) => void> = {
 const SYNC_AFTER = new Set(["today", "top", "search", "topics", "author", "thread", "trends"]);
 
 const USAGE = "usage: xport today|top|search|topics|author|thread|trends|sql|status|schema|prune"
-  + "|sync|connect|disconnect|serve|admin [--json]";
+  + "|sync|connect|disconnect|serve|admin [--json]\n"
+  + `  xport connect [url]   url defaults to ${DEFAULT_SERVER}; the token is typed at a hidden prompt or piped in`;
 
 async function main() {
   const first = process.argv[2] ?? "";
