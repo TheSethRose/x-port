@@ -28,7 +28,13 @@ You need a Chromium browser (Chrome, Edge, Brave, Arc or Vivaldi). To share with
 4. Load the extension. Open `chrome://extensions`, turn on "Developer mode", click "Load unpacked" and pick the folder the installer printed.
 5. Check it. Open x.com and scroll for a minute. Then open a new terminal and run `xport status`. The post count should be above zero. A `sync` line shows once you are connected.
 
-To update, download the new zip, run the installer again and click the reload arrow on the X-Port card at `chrome://extensions`. Then refresh any open X tabs. The panel shows "Not saving" on a tab that still needs it.
+### Update
+
+When a new release is out, the panel shows "Update to v…" in its bottom bar. Click it, or run `xport update` in a terminal. X-Port downloads the release, checks its signature, replaces the program and the extension, and the extension reloads itself. Then refresh any open X tabs. The panel shows "Not saving" on a tab that still needs it.
+
+Once a day X-Port asks GitHub which release is the latest. That request sends no data about you or your machine. Run `xport update --off` to stop it and `xport update --on` to bring it back.
+
+On Windows, if the update says it could not replace the files, close the browser and run `xport update`.
 
 To join the pool later run `xport connect`. To leave it run `xport disconnect`. Your own captures stay on your machine either way.
 
@@ -65,6 +71,7 @@ A repo checkout needs Bun 1.4 or newer.
 | `xport connect` | Joins the pool. Asks for your token at a hidden prompt |
 | `xport disconnect` | Leaves the pool and forgets the token |
 | `xport sync` | Pushes this machine's captures and pulls the pool now |
+| `xport update` | Installs the latest release, asks first. `--check` only looks |
 
 Shared filters: `--since 24h\|7d`, `--limit`, `--surface`, `--author`, `--lang`, `--kind`, `--min-likes`. Add `--json` for JSON.
 

@@ -35,6 +35,19 @@ function sendNative(msg) {
   });
 }
 
+// The host reports its own version. After `xport update` in a terminal the files on disk are
+// newer than the running extension, so it reloads itself, once per version.
+async function reloadIfUpdated(reply) {
+  const update = reply && reply.update;
+  if (!update || !update.can_apply || update.current === chrome.runtime.getManifest().version) return;
+  try {
+    const got = await chrome.storage.local.get('reloadedFor');
+    if (got.reloadedFor === update.current) return;
+    await chrome.storage.local.set({ reloadedFor: update.current });
+    chrome.runtime.reload();
+  } catch (e) {}
+}
+
 function badgeText(count) {
   const n = Number(count);
   if (!Number.isFinite(n) || n <= 0) return '';
@@ -105,6 +118,17 @@ function handle(msg, sender, sendResponse) {
     return false;
   }
 
+  // The host swaps the files on disk. The panel hears the result first, then the extension reloads.
+  if (msg.type === 'update') {
+    sendNative({ type: 'update' })
+      .then((reply) => {
+        sendResponse(reply);
+        if (reply && reply.ok) setTimeout(() => chrome.runtime.reload(), 200);
+      })
+      .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err) }));
+    return true;
+  }
+
   if (msg.type !== 'ingest' && msg.type !== 'query') return false;
 
   sendNative(msg)
@@ -121,6 +145,7 @@ function handle(msg, sender, sendResponse) {
         recordError(reply && reply.error);
       }
       sendResponse(reply);
+      reloadIfUpdated(reply);
     })
     .catch((err) => {
       recordError(err && err.message ? err.message : err);

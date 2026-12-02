@@ -1211,6 +1211,13 @@ ui-segmented-control.mini ui-segmented-control-item {
   white-space: nowrap;
 }
 
+/* "Update available" on a repo checkout, and the button while an update runs: plain text. */
+.status-action:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

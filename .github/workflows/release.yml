@@ -101,8 +101,16 @@ jobs:
           $zip = Join-Path $PWD '${{ matrix.zip }}'
           if (Test-Path $zip) { Remove-Item -Force $zip }
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
+      # The updater refuses a zip without a valid signature, so a release is never published unsigned.
+      - name: Sign
+        shell: bash
+        env:
+          XPORT_SIGNING_KEY: ${{ secrets.XPORT_SIGNING_KEY }}
+        run: bun scripts/sign-release.ts "${GITHUB_REF_NAME#v}" "${{ matrix.zip }}"
       - name: Attach to the release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.zip }}
+          files: |
+            ${{ matrix.zip }}
+            ${{ matrix.zip }}.sig
           fail_on_unmatched_files: true
