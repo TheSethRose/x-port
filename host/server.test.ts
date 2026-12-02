@@ -997,9 +997,10 @@ describe("admin and serve", () => {
     expect(out.join("\n")).not.toContain(token);
     const res = await fetch(`http://127.0.0.1:${server.port}/v1/ping`, { headers: { authorization: `Bearer ${token}`, "x-xport-version": "1.1.0" } });
     expect(await res.json()).toEqual({ ok: true, user: "Bob", min_version: "0.0.0" });
+    // An oversized body is refused. Some systems deliver the 413, others only see the dropped connection.
     const big = await fetch(`http://127.0.0.1:${server.port}/v1/push`, { method: "POST", body: "x".repeat(MAX_BODY + 1),
-      headers: { authorization: `Bearer ${token}`, "x-xport-version": "1.1.0" } });
-    expect(big.status).toBe(413);
+      headers: { authorization: `Bearer ${token}`, "x-xport-version": "1.1.0" } }).then((r) => r.status, (e: any) => String(e?.code));
+    expect([413, "ECONNRESET"]).toContain(big);
 
     await expect(cmdServe({ pos: [], flags: { port: "8787", socket: "/tmp/x.sock", db: path } })).rejects.toThrow();
     for (const port of ["abc", "70000", "-1", true]) await expect(cmdServe({ pos: [], flags: { port, db: path } })).rejects.toThrow();
